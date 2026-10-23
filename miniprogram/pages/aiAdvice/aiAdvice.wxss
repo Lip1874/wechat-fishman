@@ -1,0 +1,327 @@
+/* aiAdvice 页面样式 */
+page {
+  background: #f5f5f5;
+}
+.page {
+  padding: 24rpx 28rpx 180rpx;
+}
+
+/* 日期 Tab */
+.date-tabs {
+  display: flex;
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 8rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 10rpx rgba(0,0,0,0.04);
+}
+.date-tab {
+  flex: 1;
+  text-align: center;
+  padding: 18rpx 0;
+  font-size: 28rpx;
+  color: #666;
+  border-radius: 12rpx;
+  transition: all 0.2s;
+}
+.date-tab-active {
+  background: #1677ff;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 位置行 */
+.loc-row {
+  font-size: 26rpx;
+  color: #888;
+  margin-bottom: 24rpx;
+  padding-left: 4rpx;
+}
+
+/* 卡片通用 */
+.section-card, .advice-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 10rpx rgba(0,0,0,0.04);
+}
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 20rpx;
+}
+
+/* AI 综合建议 */
+.advice-card {
+  background: linear-gradient(135deg, #e8f3ff 0%, #f0f9ff 100%);
+  border: 2rpx solid #cce0ff;
+}
+.advice-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+.advice-emoji {
+  font-size: 64rpx;
+  margin-right: 16rpx;
+}
+.advice-sub {
+  font-size: 26rpx;
+  color: #1677ff;
+  font-weight: 500;
+}
+.advice-text {
+  font-size: 30rpx;
+  color: #333;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+/* 信心度进度条 */
+.confidence-row {
+  display: flex;
+  align-items: center;
+  margin-top: 24rpx;
+}
+.confidence-label {
+  font-size: 24rpx;
+  color: #666;
+  margin-right: 16rpx;
+}
+.confidence-bar {
+  flex: 1;
+  height: 14rpx;
+  background: #e8e8e8;
+  border-radius: 7rpx;
+  overflow: hidden;
+}
+.confidence-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #52c41a, #1677ff);
+  border-radius: 7rpx;
+  transition: width 0.6s ease;
+}
+.confidence-val {
+  font-size: 24rpx;
+  color: #1677ff;
+  font-weight: 600;
+  margin-left: 16rpx;
+  min-width: 80rpx;
+  text-align: right;
+}
+
+/* 鱼种 tag */
+.fish-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+.fish-tag {
+  background: #e6f4ff;
+  color: #1677ff;
+  padding: 12rpx 28rpx;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+  border: 2rpx solid #bae0ff;
+}
+
+/* 推荐钓点列表 */
+.point-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.point-card {
+  background: #f8f9fb;
+  border-radius: 12rpx;
+  padding: 20rpx 24rpx;
+  position: relative;
+  border: 2rpx solid transparent;
+  transition: all 0.2s;
+}
+.point-card-hover {
+  border-color: #1677ff;
+  background: #fff;
+}
+.point-name {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 8rpx;
+}
+.point-meta {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.point-distance {
+  font-size: 24rpx;
+  color: #666;
+}
+.point-fee {
+  font-size: 22rpx;
+  color: #1677ff;
+  background: #e6f4ff;
+  padding: 4rpx 14rpx;
+  border-radius: 6rpx;
+}
+.point-arrow {
+  position: absolute;
+  right: 24rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 36rpx;
+  color: #ccc;
+}
+
+/* 饵料建议 */
+.bait-text {
+  font-size: 28rpx;
+  color: #444;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* 注意事项 */
+.note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+}
+.note-dot {
+  color: #faad14;
+  font-weight: bold;
+  margin-top: -4rpx;
+}
+.note-text {
+  font-size: 26rpx;
+  color: #555;
+  line-height: 1.6;
+  flex: 1;
+}
+
+/* 空状态 */
+.empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 120rpx 40rpx;
+}
+.empty-emoji {
+  font-size: 120rpx;
+  margin-bottom: 20rpx;
+}
+.empty-title {
+  font-size: 32rpx;
+  font-weight: 500;
+  color: #666;
+  margin-bottom: 10rpx;
+}
+.empty-sub {
+  font-size: 26rpx;
+  color: #aaa;
+  text-align: center;
+}
+
+/* 骨架屏 */
+.loading-box {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.skel-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  display: flex;
+  gap: 20rpx;
+}
+.skel-icon-wrap {
+  width: 120rpx;
+}
+.skel-circle {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding-top: 8rpx;
+}
+.skel-line {
+  height: 24rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-line-l { width: 40%; height: 22rpx; }
+.skel-line-s { width: 70%; }
+.skel-tags {
+  display: flex;
+  gap: 16rpx;
+}
+.skel-tag {
+  width: 120rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-point-card {
+  background: #fff;
+  border-radius: 12rpx;
+  padding: 24rpx;
+}
+.skel-point-line {
+  height: 22rpx;
+  border-radius: 6rpx;
+  margin-bottom: 14rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-point-title { width: 50%; height: 26rpx; }
+@keyframes skeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* 底部固定按钮 */
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  background: #fff;
+  box-shadow: 0 -2rpx 16rpx rgba(0,0,0,0.06);
+}
+.trip-btn {
+  background: linear-gradient(135deg, #1677ff, #4096ff);
+  color: #fff;
+  border: none;
+  border-radius: 48rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  box-shadow: 0 8rpx 24rpx rgba(22,119,255,0.3);
+}
+.trip-btn::after {
+  border: none;
+}

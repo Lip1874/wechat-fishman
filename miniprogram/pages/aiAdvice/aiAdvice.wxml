@@ -1,0 +1,117 @@
+<view class="page">
+  <!-- 日期切换 Tab -->
+  <view class="date-tabs">
+    <view
+      wx:for="{{dateTabs}}"
+      wx:key="*this"
+      class="date-tab {{dateIdx === index ? 'date-tab-active' : ''}}"
+      data-idx="{{index}}"
+      bindtap="onDateTabChange"
+    >{{item}}</view>
+  </view>
+
+  <!-- 位置显示 -->
+  <view class="loc-row">📍 {{location}}</view>
+
+  <!-- 加载中 -->
+  <view class="loading-box" wx:if="{{loading}}">
+    <view class="skel-card">
+      <view class="skel-icon-wrap">
+        <view class="skel-circle"></view>
+      </view>
+      <view class="skel-lines">
+        <view class="skel-line skel-line-l"></view>
+        <view class="skel-line"></view>
+        <view class="skel-line"></view>
+        <view class="skel-line skel-line-s"></view>
+      </view>
+    </view>
+    <view class="skel-tags">
+      <view class="skel-tag" wx:for="{{[1,2,3]}}" wx:key="*this"></view>
+    </view>
+    <view class="skel-point-card" wx:for="{{[1,2]}}" wx:key="*this">
+      <view class="skel-point-line skel-point-title"></view>
+      <view class="skel-point-line"></view>
+    </view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="empty-box" wx:elif="{{empty}}">
+    <view class="empty-emoji">🤖</view>
+    <view class="empty-title">AI 建议暂不可用</view>
+    <view class="empty-sub">请确认已开启定位权限，下拉刷新重试</view>
+  </view>
+
+  <block wx:else>
+    <!-- AI 综合建议卡片 -->
+    <view class="advice-card">
+      <view class="advice-head">
+        <view class="advice-emoji">{{emoji}}</view>
+        <view class="advice-sub">AI 综合鱼情建议</view>
+      </view>
+      <view class="advice-text">{{recommendation}}</view>
+      <!-- 信心度进度条 -->
+      <view class="confidence-row" wx:if="{{confidence}}">
+        <view class="confidence-label">信心度</view>
+        <view class="confidence-bar">
+          <view class="confidence-fill" style="width: {{confidence}}%;"></view>
+        </view>
+        <view class="confidence-val">{{confidence}}%</view>
+      </view>
+    </view>
+
+    <!-- 推荐目标鱼种 -->
+    <view class="section-card" wx:if="{{targetFish.length}}">
+      <view class="section-title">🎯 推荐目标鱼种</view>
+      <view class="fish-tags">
+        <view class="fish-tag" wx:for="{{targetFish}}" wx:key="key">{{item.name}}</view>
+      </view>
+    </view>
+
+    <!-- 推荐钓点列表 -->
+    <view class="section-card" wx:if="{{recommendedPoints.length}}">
+      <view class="section-title">📍 推荐钓点</view>
+      <view class="point-list">
+        <view
+          class="point-card"
+          wx:for="{{recommendedPoints}}"
+          wx:key="key"
+          data-id="{{item._id}}"
+          bindtap="onPointTap"
+          hover-class="point-card-hover"
+        >
+          <view class="point-name">{{item.name}}</view>
+          <view class="point-meta">
+            <view class="point-distance" wx:if="{{item.distance}}">{{item.distance}}</view>
+            <view class="point-fee">{{item.feeType}}</view>
+          </view>
+          <view class="point-arrow">›</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 饵料建议 -->
+    <view class="section-card" wx:if="{{baitAdvice}}">
+      <view class="section-title">🪱 饵料建议</view>
+      <view class="bait-text">{{baitAdvice}}</view>
+    </view>
+
+    <!-- 注意事项 -->
+    <view class="section-card" wx:if="{{notes.length}}">
+      <view class="section-title">⚠️ 注意事项</view>
+      <view class="note-list">
+        <view class="note-item" wx:for="{{notes}}" wx:key="key">
+          <view class="note-dot">•</view>
+          <view class="note-text">{{item.text}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 底部按钮 -->
+  <view class="bottom-bar" wx:if="{{!empty}}">
+    <button class="trip-btn" bindtap="onGenerateTrip" loading="{{tripLoading}}" disabled="{{tripLoading}}">
+      ✨ 生成行程
+    </button>
+  </view>
+</view>

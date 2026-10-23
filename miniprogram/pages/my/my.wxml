@@ -100,6 +100,22 @@
       </view>
       <view class="menu-arrow">›</view>
     </view>
+    <view class="menu-item" bindtap="onMenuTap" data-key="tripList" hover-class="menu-hover">
+      <view class="menu-icon icon-trip">🗺</view>
+      <view class="menu-main">
+        <view class="menu-title">行程管理</view>
+        <view class="menu-sub">计划、出钓、完成的行程</view>
+      </view>
+      <view class="menu-arrow">›</view>
+    </view>
+    <view class="menu-item" bindtap="onMenuTap" data-key="aiAdvice" hover-class="menu-hover">
+      <view class="menu-icon icon-ai">🤖</view>
+      <view class="menu-main">
+        <view class="menu-title">AI 智能鱼情</view>
+        <view class="menu-sub">查看今日鱼情建议 · 配额 {{aiQuota.used || 0}}/{{aiQuota.total || 3}}</view>
+      </view>
+      <view class="menu-arrow">›</view>
+    </view>
     <view class="menu-item" bindtap="onMenuTap" data-key="drafts" hover-class="menu-hover">
       <view class="menu-icon icon-draft">▦</view>
       <view class="menu-main">

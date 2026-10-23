@@ -825,3 +825,50 @@ page {
 .save-btn::after{
   border: none;
 }
+
+/* ============================================================
+   AI 钓点分析入口卡片
+   ============================================================ */
+.ai-entry-card {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  background: linear-gradient(135deg, #fff7e6 0%, #fffbe6 100%);
+  border: 2rpx solid #ffe58f;
+  border-radius: 16rpx;
+  padding: 24rpx 28rpx;
+  margin-bottom: 20rpx;
+  transition: all 0.2s;
+}
+.ai-entry-hover {
+  background: linear-gradient(135deg, #ffe7ba 0%, #fff1b8 100%);
+  border-color: #faad14;
+}
+.ai-entry-left {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.ai-entry-icon {
+  font-size: 44rpx;
+  flex-shrink: 0;
+}
+.ai-entry-text-wrap {
+  flex: 1;
+}
+.ai-entry-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #d46b08;
+}
+.ai-entry-sub {
+  font-size: 24rpx;
+  color: #faad14;
+  margin-top: 4rpx;
+}
+.ai-entry-arrow {
+  font-size: 40rpx;
+  color: #faad14;
+  flex-shrink: 0;
+}

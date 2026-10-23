@@ -12,7 +12,12 @@
     "pages/createTeam/createTeam",
     "pages/profile/profile",
     "pages/fishLog/fishLog",
-    "pages/addCatch/addCatch"
+    "pages/addCatch/addCatch",
+    "pages/aiAdvice/aiAdvice",
+    "pages/pointAnalysis/pointAnalysis",
+    "pages/tripList/tripList",
+    "pages/createTrip/createTrip",
+    "pages/tripDetail/tripDetail"
   ],
   "window": {
     "backgroundTextStyle": "light",

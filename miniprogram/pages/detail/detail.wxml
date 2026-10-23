@@ -112,6 +112,18 @@
       </view>
     </view>
 
+    <!-- AI 钓点分析入口 -->
+    <view class="ai-entry-card" bindtap="goPointAnalysis" wx:if="{{!isEdit}}" hover-class="ai-entry-hover">
+      <view class="ai-entry-left">
+        <view class="ai-entry-icon">🤖</view>
+        <view class="ai-entry-text-wrap">
+          <view class="ai-entry-title">AI 分析此钓点</view>
+          <view class="ai-entry-sub">鱼种概率 · 最佳时段 · 近期趋势</view>
+        </view>
+      </view>
+      <view class="ai-entry-arrow">›</view>
+    </view>
+
     <!-- 钓获鱼种 -->
     <view class="card" wx:if="{{info.fishCaught && info.fishCaught.length}}">
       <view class="card-title">🐟 钓获鱼种</view>

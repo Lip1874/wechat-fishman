@@ -1,0 +1,79 @@
+<view class="page">
+  <!-- TabBar -->
+  <view class="tab-bar">
+    <scroll-view scroll-x class="tab-scroll" show-scrollbar="{{false}}" enhanced>
+      <view class="tab-row">
+        <view
+          wx:for="{{tabs}}"
+          wx:key="key"
+          class="tab-item {{activeTab === item.key ? 'tab-active' : ''}}"
+          data-tab="{{item.key}}"
+          bindtap="onTabChange"
+        >{{item.label}}</view>
+      </view>
+    </scroll-view>
+    <view class="add-btn" bindtap="goCreate" hover-class="add-btn-hover">+</view>
+  </view>
+
+  <!-- 加载中 -->
+  <view class="loading-wrap" wx:if="{{loading && !list.length}}">
+    <view class="skel-item" wx:for="{{[1,2,3]}}" wx:key="*this">
+      <view class="skel-line skel-title"></view>
+      <view class="skel-line skel-sub"></view>
+      <view class="skel-line skel-sub2"></view>
+    </view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="empty-box" wx:elif="{{!list.length}}">
+    <view class="empty-emoji">🎣</view>
+    <view class="empty-title">还没有行程</view>
+    <view class="empty-sub">创建你的第一个钓鱼行程吧</view>
+    <view class="empty-btn" bindtap="goCreate" hover-class="empty-btn-hover">+ 创建行程</view>
+  </view>
+
+  <!-- 行程卡片列表 -->
+  <view class="trip-list" wx:else>
+    <view
+      class="trip-card"
+      wx:for="{{list}}"
+      wx:key="_key"
+      data-id="{{item._id}}"
+      bindtap="onTripTap"
+      hover-class="trip-card-hover"
+    >
+      <view class="trip-head">
+        <view class="trip-title">{{item.name || item.title || '未命名行程'}}</view>
+        <view class="trip-status {{item.statusClass}}">{{item.statusText}}</view>
+      </view>
+      <view class="trip-date" wx:if="{{item.date || item.startDate}}">
+        📅 {{item.date || item.startDate}}
+        <text wx:if="{{item.time}}"> · {{item.time}}</text>
+      </view>
+      <view class="trip-meta">
+        <view class="meta-item" wx:if="{{item.pointCount}}">
+          📍 {{item.pointCount}} 个钓点
+        </view>
+      </view>
+      <!-- 成员头像横排 -->
+      <view class="trip-members" wx:if="{{item.memberAvatars.length}}">
+        <view
+          class="member-avatar"
+          wx:for="{{item.memberAvatars}}"
+          wx:for-item="m"
+          wx:key="_id"
+        >
+          <image wx:if="{{m.avatarUrl}}" src="{{m.avatarUrl}}" class="avatar-img" mode="aspectFill"/>
+          <view wx:else class="avatar-placeholder">{{m._initial}}</view>
+        </view>
+        <view class="member-more" wx:if="{{item.memberMore}}">+{{item.memberMore}}</view>
+      </view>
+    </view>
+
+    <view class="load-more" wx:if="{{loadingMore}}">加载中...</view>
+    <view class="load-more" wx:elif="{{!hasMore}}">— 没有更多了 —</view>
+  </view>
+
+  <!-- 回到顶部 -->
+  <view class="back-top" wx:if="{{showBackTop}}" bindtap="onBackTop">↑</view>
+</view>

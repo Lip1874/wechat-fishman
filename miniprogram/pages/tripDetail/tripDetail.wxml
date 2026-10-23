@@ -1,0 +1,103 @@
+<view class="page">
+  <!-- 加载中 -->
+  <view class="loading-box" wx:if="{{loading}}">
+    <view class="skel-card" wx:for="{{[1,2,3]}}" wx:key="*this"></view>
+  </view>
+
+  <block wx:elif="{{trip}}">
+    <!-- 头部卡片 -->
+    <view class="trip-header">
+      <view class="trip-title-row">
+        <view class="trip-title">{{trip.name || '未命名行程'}}</view>
+        <view class="trip-status {{statusClass}}">{{statusText}}</view>
+      </view>
+      <view class="trip-datetime" wx:if="{{trip.date || trip.time}}">
+        <text class="dt-item" wx:if="{{trip.date}}">📅 {{trip.date}}</text>
+        <text class="dt-item" wx:if="{{trip.time}}">🕐 {{trip.time}}</text>
+      </view>
+      <view class="trip-remark" wx:if="{{trip.remark}}">{{trip.remark}}</view>
+    </view>
+
+    <!-- 钓点列表 -->
+    <view class="section-card" wx:if="{{pointList.length}}">
+      <view class="section-title">📍 钓点（{{pointList.length}}）</view>
+      <view class="point-list">
+        <view
+          class="point-row"
+          wx:for="{{pointList}}"
+          wx:key="key"
+          data-id="{{item._id}}"
+          bindtap="onPointTap"
+        >
+          <view class="point-info">
+            <view class="point-name">{{item.name || item._id}}</view>
+            <view class="point-fee" wx:if="{{item.feeType}}">{{item.feeType}}</view>
+          </view>
+          <view class="point-nav"
+            data-lat="{{item.latitude}}"
+            data-lng="{{item.longitude}}"
+            data-name="{{item.name}}"
+            catchtap="onPointNav"
+            hover-class="point-nav-hover"
+          >📍 导航</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 天气预览 -->
+    <view class="section-card" wx:if="{{trip.weather || trip.weatherPreview}}">
+      <view class="section-title">🌤 天气预览</view>
+      <view class="weather-snap">
+        <view class="w-main">
+          <view class="w-emoji">{{trip.weather.emoji || trip.weather.iconEmoji || '🌤'}}</view>
+          <view class="w-info">
+            <view class="w-temp">{{trip.weather.temp || '--'}}°</view>
+            <view class="w-text">{{trip.weather.text || '暂无数据'}}</view>
+          </view>
+        </view>
+        <view class="w-meta" wx:if="{{trip.weather.precip || trip.weather.windDir}}">
+          <text wx:if="{{trip.weather.precip}}">🌧 降水 {{trip.weather.precip}}mm</text>
+          <text wx:if="{{trip.weather.windDir}}">{{trip.weather.windDir}} {{trip.weather.windScale || ''}}级</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 成员列表 -->
+    <view class="section-card">
+      <view class="section-title">👥 成员（{{memberList.length}}）</view>
+      <view class="member-grid" wx:if="{{memberList.length}}">
+        <view class="member-cell" wx:for="{{memberList}}" wx:key="_id">
+          <view class="member-avatar-big">
+            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" class="avatar-big" mode="aspectFill"/>
+            <view wx:else class="avatar-big avatar-big-ph">{{item._initial}}</view>
+            <view wx:if="{{item.status === 'pending'}}" class="member-pending"></view>
+          </view>
+          <view class="member-name">{{item.nickName}}</view>
+          <view class="member-badge {{item.status === 'pending' ? 'badge-pending' : 'badge-confirmed'}}" wx:if="{{item.status}}">
+            {{item.status === 'pending' ? '待确认' : (item.isCreator ? '创建者' : '已确认')}}
+          </view>
+        </view>
+      </view>
+      <view wx:else class="empty-hint">暂无成员</view>
+    </view>
+
+    <!-- 分享按钮（可分享任意成员） -->
+    <button class="share-btn" open-type="share">
+      📤 邀请好友参加
+    </button>
+
+    <!-- 底部固定操作栏 -->
+    <view class="bottom-bar">
+      <!-- 非成员 -->
+      <button wx:if="{{!isMember}}" class="action-btn action-primary" bindtap="onJoinTrip">加入行程</button>
+      <!-- 成员非创建者 -->
+      <block wx:elif="{{!isCreator}}">
+        <button class="action-btn action-danger" bindtap="onLeaveTrip">退出行程</button>
+      </block>
+      <!-- 创建者 -->
+      <block wx:else>
+        <button class="action-btn action-danger" bindtap="onDismissTrip">解散行程</button>
+      </block>
+    </view>
+  </block>
+</view>

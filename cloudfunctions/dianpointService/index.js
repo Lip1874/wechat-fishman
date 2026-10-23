@@ -14,6 +14,15 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+// 构建钓点状态查询条件：'正常' 时兼容历史无 status 字段的数据（视为正常）
+function buildStatusConds(status) {
+  if (status === '正常') {
+    return _.or([{ status: _.exists(false) }, { status: _.neq('作废') }])
+  }
+  if (status === '作废') return { status: '作废' }
+  return null
+}
+
 // ---- 本次需求新增字段的合法取值枚举（用于云函数参数校验）----
 const STATUS_OPTIONS = ['正常', '作废']
 const WATER_LEVEL_OPTIONS = ['平水', '涨水', '落水']
@@ -45,6 +54,7 @@ exports.main = async (event) => {
   try {
     switch (action) {
       case 'list': return await list(OPENID, event)
+      case 'groupCounts': return await groupCounts(OPENID, event)
       case 'get': return await get(OPENID, event)
       case 'save': return await save(OPENID, event)
       case 'remove': return await remove(OPENID, event)
@@ -124,8 +134,9 @@ async function list(openid, event) {
     if (!isMember(team, openid)) return { code: 3, msg: '无权限访问该团队' }
     baseWhere = { teamId }
     teamNameMap = { [teamId]: team.teamName }
-  } else if (mode === 'teamAll') {
+  } else if (mode === 'teamAll' || mode === 'neverEmpty') {
     // 永不空军分组：聚合我加入的全部团队的钓点（团队钓点自动同步到首页该分组）
+    // mode='teamAll' 为地图页/历史契约；mode='neverEmpty' 为首页统一入口（语义等价，均按 teamIds 聚合）
     const teamIds = (Array.isArray(event.teamIds) ? event.teamIds : []).filter(Boolean)
     if (!teamIds.length) return { code: 1, msg: '缺少团队参数' }
     teamNameMap = {}
@@ -160,13 +171,7 @@ async function list(openid, event) {
   if (STATUS_FILTER_OPTIONS.indexOf(status) < 0) {
     status = event.hideInvalid === false ? '全部' : '正常'
   }
-  let statusConds = null
-  if (status === '正常') {
-    // 历史数据可能没有 status 字段，一律视为"正常"，故用"不存在或非作废"表达
-    statusConds = _.or([{ status: _.exists(false) }, { status: _.neq('作废') }])
-  } else if (status === '作废') {
-    statusConds = { status: '作废' }
-  }
+  const statusConds = buildStatusConds(status)
   if (statusConds) conds.push(statusConds)
 
   // 关键词：钓点名称 / 备注 模糊匹配（大小写不敏感，特殊字符已转义）
@@ -237,6 +242,34 @@ async function list(openid, event) {
     hasMore: event.all ? false : page * pageSize < total,
     hiddenInvalidCount
   }
+}
+
+// 分组钓点总数：私有钓点 / 永不空军（我加入的全部团队聚合）
+// 供首页"钓点地图"分组栏展示总数角标；status 缺省为"正常"（与列表默认一致）
+async function groupCounts(openid, event) {
+  let status = event.status
+  if (STATUS_FILTER_OPTIONS.indexOf(status) < 0) status = '正常'
+  const statusConds = buildStatusConds(status)
+
+  // 私有：本人创建且无团队归属
+  const privateConds = statusConds
+    ? _.and([{ _openid: openid, teamId: '' }, statusConds])
+    : { _openid: openid, teamId: '' }
+  const pRes = await db.collection('dianpoints').where(privateConds).count()
+  const privateCount = pRes.total || 0
+
+  // 永不空军：聚合我加入的全部团队钓点（memberOpenids 自动含本人创建的团队）
+  let neverEmptyCount = 0
+  const tRes = await db.collection('team').where({ memberOpenids: openid }).limit(100).get()
+  const teamIds = (tRes.data || []).map(t => t._id)
+  if (teamIds.length) {
+    const nConds = statusConds
+      ? _.and([{ teamId: _.in(teamIds) }, statusConds])
+      : { teamId: _.in(teamIds) }
+    const nRes = await db.collection('dianpoints').where(nConds).count()
+    neverEmptyCount = nRes.total || 0
+  }
+  return { code: 0, privateCount, neverEmptyCount, teamIds }
 }
 
 // 详情：私有仅本人；团队仅成员；share=1 允许通过分享卡片临时查看（不可编辑）

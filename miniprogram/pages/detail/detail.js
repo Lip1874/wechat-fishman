@@ -279,6 +279,16 @@ Page({
     })
   },
 
+  // AI 钓点分析入口
+  goPointAnalysis() {
+    const p = this.data.info;
+    if (!p) return
+    const name = encodeURIComponent(p.name || '')
+    wx.navigateTo({
+      url: `/pages/pointAnalysis/pointAnalysis?pointId=${this.pointId}&pointName=${name}`
+    })
+  },
+
   // ================= 内联编辑 =================
   // 进入编辑模式：从详情数据快照出表单，切换所有可修改字段为可输入/可选择状态
   startEdit() {

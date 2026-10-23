@@ -1,0 +1,196 @@
+<view class="page">
+  <!-- 表单卡片 -->
+  <view class="form-card">
+    <!-- 行程名称 -->
+    <view class="form-item">
+      <view class="form-label">
+        <text class="label-icon">📝</text>
+        <text>行程名称</text>
+        <text class="required">*</text>
+      </view>
+      <input
+        class="form-input"
+        placeholder="如：周末水库野钓"
+        placeholder-class="placeholder"
+        maxlength="30"
+        value="{{form.name}}"
+        bindinput="onNameInput"
+      />
+      <view class="form-count">{{form.name.length || 0}}/30</view>
+    </view>
+
+    <!-- 日期选择 -->
+    <view class="form-item">
+      <view class="form-label">
+        <text class="label-icon">📅</text>
+        <text>日期</text>
+        <text class="required">*</text>
+      </view>
+      <picker mode="date" value="{{form.date}}" start="{{minDate}}" bindchange="onDateChange">
+        <view class="form-picker {{form.date ? 'picker-active' : ''}}">
+          {{form.date || '请选择日期'}}
+          <text class="picker-arrow">›</text>
+        </view>
+      </picker>
+    </view>
+
+    <!-- 时间选择 -->
+    <view class="form-item">
+      <view class="form-label">
+        <text class="label-icon">🕐</text>
+        <text>时间</text>
+      </view>
+      <picker mode="time" value="{{form.time}}" bindchange="onTimeChange">
+        <view class="form-picker {{form.time ? 'picker-active' : ''}}">
+          {{form.time || '请选择时间'}}
+          <text class="picker-arrow">›</text>
+        </view>
+      </picker>
+    </view>
+  </view>
+
+  <!-- 钓点选择区 -->
+  <view class="form-card">
+    <view class="form-head">
+      <view class="form-label">
+        <text class="label-icon">📍</text>
+        <text>钓点选择</text>
+        <text class="required">*</text>
+        <text class="label-count">（{{selectedPoints.length}} 个）</text>
+      </view>
+      <view class="form-add" bindtap="openPointPicker" hover-class="form-add-hover">+ 添加</view>
+    </view>
+    <!-- 已选钓点卡片 -->
+    <view wx:if="{{selectedPoints.length}}" class="selected-points">
+      <view class="selected-point" wx:for="{{selectedPoints}}" wx:key="_id">
+        <view class="sp-info">
+          <view class="sp-name">{{item.name}}</view>
+          <view class="sp-fee">{{item.feeType || '未知收费'}}</view>
+        </view>
+        <view class="sp-del" data-id="{{item._id}}" catchtap="onRemovePoint">✕</view>
+      </view>
+    </view>
+    <view wx:else class="empty-hint">点击右上角 + 添加钓点</view>
+  </view>
+
+  <!-- 成员选择区（可选） -->
+  <view class="form-card">
+    <view class="form-head">
+      <view class="form-label">
+        <text class="label-icon">👥</text>
+        <text>邀请成员</text>
+        <text class="label-optional">（可选）</text>
+      </view>
+      <view class="form-add" bindtap="openMemberPicker" hover-class="form-add-hover">+ 邀请</view>
+    </view>
+    <view wx:if="{{members.length}}" class="member-list">
+      <view class="member-chip" wx:for="{{members}}" wx:key="_id">
+        <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" class="chip-avatar" mode="aspectFill"/>
+        <view wx:else class="chip-avatar chip-avatar-ph">{{item._initial}}</view>
+        <text class="chip-name">{{item.nickName || item.name || ''}}</text>
+      </view>
+    </view>
+    <view wx:else class="empty-hint">可邀请团队成员一起出钓</view>
+  </view>
+
+  <!-- 备注 -->
+  <view class="form-card">
+    <view class="form-label">
+      <text class="label-icon">📋</text>
+      <text>备注</text>
+      <text class="label-optional">（可选）</text>
+      <text class="label-count">{{form.remark.length || 0}}/200</text>
+    </view>
+    <textarea
+      class="form-textarea"
+      placeholder="本次行程的饵料、装备、注意事项等..."
+      placeholder-class="placeholder"
+      maxlength="200"
+      value="{{form.remark}}"
+      bindinput="onRemarkInput"
+    />
+  </view>
+
+  <!-- AI 智能推荐 -->
+  <view class="ai-btn" bindtap="onAiSuggest" hover-class="ai-btn-hover">
+    <view class="ai-icon">✨</view>
+    <view class="ai-text-wrap">
+      <view class="ai-title">AI 智能推荐</view>
+      <view class="ai-sub">根据当前位置自动填充行程</view>
+    </view>
+    <view class="ai-arrow">›</view>
+  </view>
+
+  <!-- 底部提交按钮 -->
+  <view class="bottom-bar">
+    <button
+      class="submit-btn"
+      bindtap="onSubmit"
+      loading="{{submitting}}"
+      disabled="{{submitting}}"
+    >
+      创建行程
+    </button>
+  </view>
+
+  <!-- 钓点选择面板 -->
+  <view class="mask" wx:if="{{pointPickerOpen}}" bindtap="closePointPicker"></view>
+  <view class="picker-panel {{pointPickerOpen ? 'picker-show' : ''}}" catchtap="noop">
+    <view class="picker-header">
+      <text class="picker-title">选择钓点</text>
+      <text class="picker-close" bindtap="closePointPicker">✕</text>
+    </view>
+    <scroll-view scroll-y class="picker-body">
+      <view wx:if="{{myPointsLoading}}" class="picker-loading">加载中...</view>
+      <view wx:elif="{{!myPoints.length}}" class="picker-empty">暂无钓点，请先创建钓点</view>
+      <view wx:else>
+        <view
+          wx:for="{{myPoints}}"
+          wx:key="_id"
+          class="picker-item {{item.checked ? 'picker-item-active' : ''}}"
+          data-id="{{item._id}}"
+          bindtap="onPointToggle"
+        >
+          <view class="picker-item-check">
+            <text wx:if="{{item.checked}}">✓</text>
+          </view>
+          <view class="picker-item-name">{{item.name}}</view>
+          <view class="picker-item-fee">{{item.feeType}}</view>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="picker-footer">已选 {{selectedPoints.length}} 个</view>
+  </view>
+
+  <!-- 成员选择面板 -->
+  <view class="mask" wx:if="{{memberPickerOpen}}" bindtap="closeMemberPicker"></view>
+  <view class="picker-panel {{memberPickerOpen ? 'picker-show' : ''}}" catchtap="noop">
+    <view class="picker-header">
+      <text class="picker-title">选择团队成员</text>
+      <text class="picker-close" bindtap="closeMemberPicker">✕</text>
+    </view>
+    <scroll-view scroll-y class="picker-body">
+      <view wx:if="{{!teams.length}}" class="picker-empty">暂无团队，先创建或加入团队吧</view>
+      <block wx:for="{{teams}}" wx:for-item="team" wx:for-index="gIdx" wx:key="_id">
+        <view class="team-group-title">🏷 {{team.teamName}}</view>
+        <view
+          wx:for="{{team.members}}"
+          wx:for-item="member"
+          wx:for-index="mIdx"
+          wx:key="_key"
+          class="picker-item {{member.checked ? 'picker-item-active' : ''}}"
+          data-group="{{gIdx}}"
+          data-index="{{mIdx}}"
+          bindtap="onMemberToggle"
+        >
+          <image wx:if="{{member.avatarUrl}}" src="{{member.avatarUrl}}" class="picker-avatar" mode="aspectFill"/>
+          <view wx:else class="picker-avatar picker-avatar-ph">{{member._initial}}</view>
+          <view class="picker-item-name">{{member.nickName || member.name || '未命名'}}</view>
+          <view class="picker-item-check">
+            <text wx:if="{{member.checked}}">✓</text>
+          </view>
+        </view>
+      </block>
+    </scroll-view>
+  </view>
+</view>

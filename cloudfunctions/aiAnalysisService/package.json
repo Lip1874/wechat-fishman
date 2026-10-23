@@ -1,0 +1,9 @@
+{
+  "name": "aiAnalysisService",
+  "version": "1.0.0",
+  "description": "AI 钓鱼顾问服务：快速建议、今日完整建议、钓点深度分析",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "latest"
+  }
+}

@@ -87,10 +87,30 @@ Page({
       })
   },
 
-  // 点击标点跳详情
+  // 点击标点：弹出操作面板（查看详情 / 加入行程）
   markertap(e) {
-    wx.navigateTo({
-      url: `/pages/detail/detail?id=${e.markerId}`
+    const markerId = e.markerId
+    const marker = this.data.markers.find(m => String(m.id) === String(markerId))
+    if (!marker) {
+      wx.navigateTo({ url: `/pages/detail/detail?id=${markerId}` })
+      return
+    }
+    // 找到对应的钓点名称（markers 的 label.content 存了名称）
+    const pointName = marker.label ? marker.label.content : ''
+    const actions = ['查看详情', '加入行程']
+    wx.showActionSheet({
+      itemList: actions,
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          wx.navigateTo({ url: `/pages/detail/detail?id=${markerId}` })
+        } else if (res.tapIndex === 1) {
+          // 加入行程 → 跳转 createTrip 并预填 pointId
+          const name = encodeURIComponent(pointName || '')
+          wx.navigateTo({
+            url: `/pages/createTrip/createTrip?pointIds=${markerId}&name=${name}`
+          })
+        }
+      }
     })
   },
 

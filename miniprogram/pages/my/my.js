@@ -8,7 +8,8 @@ const {
   updateProfile,
   resolveAvatarUrl,
   isTempFile,
-  uploadAvatar
+  uploadAvatar,
+  call
 } = require('../../utils/api')
 const { ensureLogin } = require('../../utils/login')
 const { getSettings, updateSettings } = require('../../utils/settings')
@@ -50,7 +51,9 @@ Page({
     },
     fishPrefText: '未设置',
     fishPrefOptions: [],
-    showFishPref: false
+    showFishPref: false,
+    // AI 配额
+    aiQuota: { used: 0, total: 3 }
   },
 
   onShow() {
@@ -60,6 +63,22 @@ Page({
     this.refreshPage()
     this.refreshDraft()
     this.loadSettings()
+    this.loadAiQuota()
+  },
+
+  // 加载 AI 配额（静默失败）
+  loadAiQuota() {
+    call('userService', { action: 'getAiQuota', data: {} })
+      .then(res => {
+        const q = res.aiQuota || res.quota || res.data || {}
+        this.setData({
+          aiQuota: {
+            used: Number(q.used || q.count || 0),
+            total: Number(q.total || q.limit || 3)
+          }
+        })
+      })
+      .catch(() => {})
   },
 
   // 刷新离线草稿小红点状态
@@ -260,6 +279,12 @@ Page({
         break
       case 'fishRecords':
         wx.navigateTo({ url: '/pages/fishLog/fishLog' })
+        break
+      case 'tripList':
+        wx.navigateTo({ url: '/pages/tripList/tripList' })
+        break
+      case 'aiAdvice':
+        wx.navigateTo({ url: '/pages/aiAdvice/aiAdvice' })
         break
       case 'drafts':
         this.handleDrafts()

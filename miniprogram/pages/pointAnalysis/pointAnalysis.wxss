@@ -1,0 +1,205 @@
+/* pointAnalysis 页面样式 */
+page { background: #f5f5f5; }
+.page { padding: 24rpx 28rpx 60rpx; }
+
+/* 钓点头部 */
+.point-header {
+  background: linear-gradient(135deg, #1677ff, #4096ff);
+  border-radius: 16rpx;
+  padding: 32rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+  color: #fff;
+  box-shadow: 0 4rpx 16rpx rgba(22,119,255,0.25);
+}
+.point-emoji { font-size: 56rpx; }
+.point-title { font-size: 36rpx; font-weight: 600; }
+
+/* 卡片通用 */
+.analysis-card, .section-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 10rpx rgba(0,0,0,0.04);
+}
+.card-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 16rpx;
+}
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 20rpx;
+}
+.analysis-text, .trend-text {
+  font-size: 28rpx;
+  color: #444;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.analysis-card {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e6f4ff 100%);
+  border: 2rpx solid #bae0ff;
+}
+
+/* Tag 行 */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+.season-tag, .time-tag {
+  padding: 12rpx 28rpx;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+}
+.season-tag {
+  background: #fff7e6;
+  color: #d46b08;
+  border: 2rpx solid #ffd591;
+}
+.time-tag {
+  background: #f6ffed;
+  color: #389e0d;
+  border: 2rpx solid #b7eb8f;
+}
+
+/* 鱼种概率 */
+.prob-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.prob-item {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.prob-name {
+  width: 100rpx;
+  font-size: 26rpx;
+  color: #333;
+  flex-shrink: 0;
+}
+.prob-bar {
+  flex: 1;
+  height: 18rpx;
+  background: #f0f0f0;
+  border-radius: 9rpx;
+  overflow: hidden;
+}
+.prob-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #52c41a, #73d13d);
+  border-radius: 9rpx;
+  transition: width 0.6s ease;
+}
+.prob-percent {
+  width: 90rpx;
+  text-align: right;
+  font-size: 26rpx;
+  color: #52c41a;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* 快速记录按钮 */
+.quick-action {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+  box-shadow: 0 2rpx 10rpx rgba(0,0,0,0.04);
+  transition: all 0.2s;
+}
+.quick-action-hover {
+  background: #f8f9fb;
+  transform: scale(1.01);
+}
+.quick-icon { font-size: 40rpx; }
+.quick-text { flex: 1; font-size: 30rpx; color: #333; font-weight: 500; }
+.quick-arrow { font-size: 36rpx; color: #ccc; }
+
+/* 空状态 */
+.empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 120rpx 40rpx;
+}
+.empty-emoji { font-size: 120rpx; margin-bottom: 20rpx; }
+.empty-title { font-size: 32rpx; color: #666; margin-bottom: 10rpx; }
+.empty-sub { font-size: 26rpx; color: #aaa; }
+
+/* 骨架屏 */
+.loading-box { padding: 20rpx; }
+.skel-head {
+  height: 120rpx;
+  border-radius: 16rpx;
+  margin-bottom: 20rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-text-lines, .skel-tags-wrap {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.skel-line {
+  height: 24rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-tags-wrap { flex-direction: row; gap: 16rpx; }
+.skel-tag {
+  width: 100rpx;
+  height: 52rpx;
+  border-radius: 26rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-prob {
+  background: #fff;
+  border-radius: 12rpx;
+  padding: 20rpx 24rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.skel-prob-label {
+  width: 80rpx;
+  height: 22rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-prob-bar {
+  flex: 1;
+  height: 18rpx;
+  border-radius: 9rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+@keyframes skeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

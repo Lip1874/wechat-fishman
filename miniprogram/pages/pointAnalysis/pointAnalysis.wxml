@@ -1,0 +1,80 @@
+<view class="page">
+  <!-- 加载中 -->
+  <view class="loading-box" wx:if="{{loading}}">
+    <view class="skel-head"></view>
+    <view class="skel-text-lines">
+      <view class="skel-line" wx:for="{{[1,2,3,4,5]}}" wx:key="*this"></view>
+    </view>
+    <view class="skel-tags-wrap">
+      <view class="skel-tag" wx:for="{{[1,2]}}" wx:key="*this"></view>
+    </view>
+    <view class="skel-prob" wx:for="{{[1,2,3]}}" wx:key="*this">
+      <view class="skel-prob-label"></view>
+      <view class="skel-prob-bar"></view>
+    </view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="empty-box" wx:elif="{{empty}}">
+    <view class="empty-emoji">🤖</view>
+    <view class="empty-title">AI 分析暂不可用</view>
+    <view class="empty-sub">请稍后再试</view>
+  </view>
+
+  <block wx:else>
+    <!-- 钓点标题 -->
+    <view class="point-header">
+      <view class="point-emoji">🎣</view>
+      <view class="point-title">{{pointName}}</view>
+    </view>
+
+    <!-- 综合分析文本 -->
+    <view class="analysis-card">
+      <view class="card-title">🤖 AI 综合分析</view>
+      <view class="analysis-text">{{summary}}</view>
+    </view>
+
+    <!-- 最佳季节 -->
+    <view class="section-card" wx:if="{{bestSeasons.length}}">
+      <view class="section-title">🌤 最佳季节</view>
+      <view class="tag-row">
+        <view class="season-tag" wx:for="{{bestSeasons}}" wx:key="key">{{item.name}}</view>
+      </view>
+    </view>
+
+    <!-- 最佳时段 -->
+    <view class="section-card" wx:if="{{bestTimes.length}}">
+      <view class="section-title">🕐 最佳时段</view>
+      <view class="tag-row">
+        <view class="time-tag" wx:for="{{bestTimes}}" wx:key="key">{{item.name}}</view>
+      </view>
+    </view>
+
+    <!-- 鱼种概率（进度条） -->
+    <view class="section-card" wx:if="{{fishProbabilities.length}}">
+      <view class="section-title">🐟 鱼种概率</view>
+      <view class="prob-list">
+        <view class="prob-item" wx:for="{{fishProbabilities}}" wx:key="key">
+          <view class="prob-name">{{item.name}}</view>
+          <view class="prob-bar">
+            <view class="prob-fill" style="width: {{item.percent}}%;"></view>
+          </view>
+          <view class="prob-percent">{{item.percent}}%</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 近期趋势 -->
+    <view class="section-card" wx:if="{{trend}}">
+      <view class="section-title">📈 近期趋势</view>
+      <view class="trend-text">{{trend}}</view>
+    </view>
+
+    <!-- 快速记录渔获按钮 -->
+    <view class="quick-action" bindtap="onQuickCatch" hover-class="quick-action-hover">
+      <view class="quick-icon">📝</view>
+      <view class="quick-text">快速记录渔获</view>
+      <view class="quick-arrow">›</view>
+    </view>
+  </block>
+</view>

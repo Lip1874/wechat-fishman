@@ -32,6 +32,8 @@ exports.main = async (event) => {
       case 'updateProfile': return await updateProfile(OPENID, event)
       case 'updateSyncConfig': return await updateSyncConfig(OPENID, event)
       case 'getModelProgress': return await getModelProgress(OPENID)
+      case 'getAiQuota': return await getAiQuota(OPENID, event)
+      case 'consumeAiQuota': return await consumeAiQuota(OPENID, event)
       case 'getDiagnosisInfo': return await getDiagnosisInfo(OPENID, event)
       default: return fail('未知操作')
     }
@@ -50,6 +52,13 @@ function checkAdmin(openid) {
 function safeString(raw, maxLen = 100) {
   if (raw === undefined || raw === null) return ''
   return String(raw).trim().slice(0, maxLen)
+}
+
+// 数字边界裁剪
+function clampInt(raw, min, max, fallback) {
+  const n = parseInt(raw, 10)
+  if (isNaN(n)) return fallback
+  return Math.min(Math.max(n, min), max)
 }
 
 // 获取/创建用户资料
@@ -183,7 +192,94 @@ async function getModelProgress(openid) {
   return { progress }
 }
 
-// 7. 诊断信息：复制小程序环境、账号、云状态等基础信息
+// ======= AI 每日配额常量 =======
+const AI_DAILY_QUOTA = 3
+
+// 取今天 YYYY-MM-DD 字符串
+function todayStr() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// 给 user_profile 增加 AI 配额字段（幂等：缺省写入默认值）
+async function ensureAiQuotaFields(profileId) {
+  try {
+    await db.collection('user_profile').doc(profileId).update({
+      data: {
+        aiDailyQuota: _.exists(false) ? AI_DAILY_QUOTA : undefined,
+        aiUsedToday: _.exists(false) ? 0 : undefined,
+        aiLastResetDate: _.exists(false) ? '' : undefined
+      }
+    })
+  } catch (err) { /* ignore */ }
+}
+
+// 8. 查询 AI 配额（自动按天重置）
+async function getAiQuota(openid, event) {
+  const today = todayStr()
+  let profile = await db.collection('user_profile').where({ _openid: openid }).limit(1).get()
+  if (!profile.data || !profile.data.length) {
+    // 无档案：直接返回默认值
+    return ok({ daily: AI_DAILY_QUOTA, used: 0, remaining: AI_DAILY_QUOTA, resetDate: today })
+  }
+  const p = profile.data[0]
+  const lastReset = p.aiLastResetDate || ''
+  let used = p.aiUsedToday || 0
+
+  if (lastReset !== today) {
+    // 跨天重置
+    used = 0
+    try {
+      await db.collection('user_profile').doc(p._id).update({
+        data: { aiUsedToday: 0, aiLastResetDate: today, updateTime: db.serverDate() }
+      })
+    } catch (err) { /* ignore */ }
+  }
+
+  used = Math.max(0, Math.floor(used))
+  const daily = AI_DAILY_QUOTA
+  const remaining = Math.max(0, daily - used)
+  return ok({ daily, used, remaining, resetDate: today })
+}
+
+// 9. 消费 AI 配额（给 aiAnalysisService 内部调用）
+async function consumeAiQuota(openid, event) {
+  const count = clampInt(event.count, 1, 100, 1)
+  const today = todayStr()
+
+  const profile = await db.collection('user_profile').where({ _openid: openid }).limit(1).get()
+  if (!profile.data || !profile.data.length) {
+    return ok({ success: false, remaining: 0, reason: '用户档案不存在' })
+  }
+  const p = profile.data[0]
+  const lastReset = p.aiLastResetDate || ''
+  let used = p.aiUsedToday || 0
+
+  if (lastReset !== today) {
+    // 跨天重置后再消费
+    used = count
+    try {
+      await db.collection('user_profile').doc(p._id).update({
+        data: { aiUsedToday: count, aiLastResetDate: today, updateTime: db.serverDate() }
+      })
+    } catch (err) { /* ignore */ }
+    return ok({ success: true, remaining: Math.max(0, AI_DAILY_QUOTA - count) })
+  }
+
+  if (used + count > AI_DAILY_QUOTA) {
+    return ok({ success: false, remaining: Math.max(0, AI_DAILY_QUOTA - used), reason: '配额不足' })
+  }
+
+  const nextUsed = used + count
+  try {
+    await db.collection('user_profile').doc(p._id).update({
+      data: { aiUsedToday: nextUsed, updateTime: db.serverDate() }
+    })
+  } catch (err) { /* ignore */ }
+  return ok({ success: true, remaining: Math.max(0, AI_DAILY_QUOTA - nextUsed) })
+}
+
+// 诊断信息：复制小程序环境、账号、云状态等基础信息
 async function getDiagnosisInfo(openid, event) {
   const clientInfo = event.clientInfo || {}
   const info = {

@@ -1,32 +1,191 @@
 <view class="page">
-  <!-- 顶部头部 -->
+  <!-- ============================================================
+       天气卡片模板（地图 / 列表视图共用）
+       支持：当前位置天气（默认）/ 地图选中钓点天气（weatherTarget=point）
+       ============================================================ -->
+  <template name="weatherCard">
+    <view class="weather-card">
+      <!-- 加载中：骨架屏 -->
+      <block wx:if="{{weatherStatus === 'loading'}}">
+        <view class="weather-skeleton">
+          <view class="skel-bar skel-warn"></view>
+          <view class="skel-row">
+            <view class="skel-block skel-icon"></view>
+            <view class="skel-col">
+              <view class="skel-block skel-temp"></view>
+              <view class="skel-block skel-text"></view>
+            </view>
+          </view>
+          <view class="skel-row">
+            <view class="skel-block skel-meta"></view>
+            <view class="skel-block skel-meta"></view>
+            <view class="skel-block skel-meta"></view>
+            <view class="skel-block skel-meta"></view>
+          </view>
+          <view class="skel-row skel-hour-row">
+            <view class="skel-block skel-hour" wx:for="{{[1,2,3,4,5,6]}}" wx:key="*this"></view>
+          </view>
+        </view>
+      </block>
+
+      <!-- 正常展示 -->
+      <block wx:elif="{{weatherStatus === 'ok' && weather}}">
+        <!-- 天气预警提示条（无预警隐藏；文字精简展示） -->
+        <view class="weather-warn" wx:if="{{weather.hasWarn}}" bindtap="onWarnTap" data-index="0">
+          <text class="warn-icon">⚠️</text>
+          <text class="warn-text">{{weather.warning[0].brief || weather.warning[0].levelText}}：{{weather.warning[0].headShort || weather.warning[0].headline}}</text>
+          <text class="warn-more">详情 ›</text>
+        </view>
+
+        <!-- 位置 + 回当前位置 + 刷新 + 折叠开关 -->
+        <view class="weather-head" bindtap="onWeatherToggle" hover-class="weather-btn-hover">
+          <view class="weather-place">📍 {{weatherTarget=='point' ? '钓点天气：' + weatherPointName : (weatherAddr || weather.place || '当前位置')}}</view>
+          <view wx:if="{{weatherTarget=='point'}}" class="weather-back" catchtap="onBackUserWeather" hover-class="weather-btn-hover">回当前位置</view>
+          <view class="weather-refresh" catchtap="onRefreshWeather" hover-class="weather-btn-hover">🔄 刷新</view>
+          <view class="weather-toggle">{{weatherCollapsed ? '展开 ▾' : '收起 ▴'}}</view>
+        </view>
+
+        <!-- 折叠态：一行摘要，保证钓点列表有足够展示空间 -->
+        <view wx:if="{{weatherCollapsed}}" class="weather-collapsed">
+          <text class="weather-collapsed-icon">{{weather.emoji}}</text>
+          <text class="weather-collapsed-temp">{{weather.temp}}°</text>
+          <text class="weather-collapsed-text">{{weather.text}}</text>
+          <text class="weather-collapsed-meta" wx:if="{{weather.windDir || weather.windScale}}">{{weather.windDir}} {{weather.windScale}}</text>
+          <text class="weather-collapsed-meta" wx:if="{{weather.humidity}}">湿度 {{weather.humidity}}</text>
+        </view>
+
+        <!-- 展开态：完整天气详情 -->
+        <block wx:else>
+          <!-- 主区域：温度 / 天气描述 / 体感 -->
+          <view class="weather-main">
+            <view class="weather-icon">{{weather.emoji}}</view>
+            <view class="weather-info">
+              <view class="weather-temp">{{weather.temp}}<text class="weather-deg">°</text></view>
+              <view class="weather-text">{{weather.text}}</view>
+              <view class="weather-feel">体感 {{weather.feelsLike}}°</view>
+            </view>
+          </view>
+
+          <!-- 一行气象指标（含钓鱼刚需的气压） -->
+          <view class="weather-meta">
+            <view class="weather-meta-item">
+              <text class="meta-icon">💨</text>
+              <text class="meta-val">{{weather.windDir || '--'}} {{weather.windScale || ''}}</text>
+            </view>
+            <view class="weather-meta-item">
+              <text class="meta-icon">💧</text>
+              <text class="meta-val">湿度 {{weather.humidity}}</text>
+            </view>
+            <view class="weather-meta-item">
+              <text class="meta-icon">🧭</text>
+              <text class="meta-val">气压 {{weather.pressure}}</text>
+            </view>
+            <view class="weather-meta-item">
+              <text class="meta-icon">👁</text>
+              <text class="meta-val">能见度 {{weather.vis}}</text>
+            </view>
+          </view>
+
+          <!-- 潮汐 / 风向预留展示区（潮汐数据暂未接入，先占位） -->
+          <view class="weather-tide">
+            <view class="tide-cell">
+              <text class="tide-icon">💨</text>
+              <text class="tide-label">风向</text>
+              <text class="tide-val">{{weather.windDir || '--'}}{{weather.windScale ? ' ' + weather.windScale : ''}}</text>
+            </view>
+            <view class="tide-cell tide-empty">
+              <text class="tide-icon">🌊</text>
+              <text class="tide-label">潮汐</text>
+              <text class="tide-val">数据待接入</text>
+            </view>
+          </view>
+
+          <!-- 未来24小时逐时预报（横向滑动） -->
+          <view class="weather-hourly">
+            <view class="hourly-title">🕐 未来24小时</view>
+            <scroll-view scroll-x class="hourly-scroll" show-scrollbar="{{false}}" enhanced>
+              <view class="hourly-row">
+                <view class="hourly-col" wx:for="{{weather.hourly}}" wx:key="index">
+                  <text class="h-time">{{item.time}}</text>
+                  <text class="h-icon">{{item.emoji}}</text>
+                  <text class="h-temp">{{item.temp}}°</text>
+                  <text class="h-prob {{item.probClass}}">{{item.probText}}</text>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
+
+          <!-- 钓鱼指数 + 紫外线 -->
+          <view class="weather-idx-row">
+            <view class="weather-idx-card">
+              <view class="idx-title">🎣 钓鱼指数</view>
+              <view class="idx-level" wx:if="{{weather.fishing}}">{{weather.fishing.category || '--'}}</view>
+              <view class="idx-text" wx:if="{{weather.fishing && weather.fishing.text}}">{{weather.fishing.text}}</view>
+              <view class="idx-text" wx:else>暂无钓鱼指数</view>
+            </view>
+            <view class="weather-idx-card">
+              <view class="idx-title">☀️ 紫外线</view>
+              <view class="idx-level" wx:if="{{weather.uv}}">{{weather.uv.category || '--'}}<text class="idx-num" wx:if="{{weather.uvIndex !== '--'}}">（{{weather.uvIndex}}）</text></view>
+              <view class="idx-text" wx:if="{{weather.uv && weather.uv.text}}">{{weather.uv.text}}</view>
+              <view class="idx-text" wx:else>暂无紫外线指数</view>
+            </view>
+          </view>
+        </block>
+      </block>
+
+      <!-- 定位被拒 -->
+      <block wx:elif="{{weatherStatus === 'denied'}}">
+        <view class="weather-fail">📍 未获得定位权限，无法展示当前位置天气</view>
+        <view class="weather-fail-btn" bindtap="onRefreshWeather" hover-class="weather-btn-hover">重新获取</view>
+      </block>
+
+      <!-- 接口异常 -->
+      <block wx:else>
+        <view class="weather-fail">🌥 {{weatherError || '天气服务暂时不可用，请稍后刷新'}}</view>
+        <view class="weather-fail-btn" bindtap="onRefreshWeather" hover-class="weather-btn-hover">🔄 刷新</view>
+      </block>
+    </view>
+  </template>
+
+  <!-- 顶部头部：钓点地图标题 + 地图/列表视图切换（批量模式下显示取消） -->
   <view class="header">
     <view class="header-left">
       <view class="header-title-row">
         <view class="header-icon">🎣</view>
-        <view class="header-title">{{batchMode ? '已选 ' + selectedIds.length + ' 项' : '钓点列表'}}</view>
+        <view class="header-title">{{batchMode ? '已选 ' + selectedIds.length + ' 项' : '钓点地图'}}</view>
       </view>
-      <view class="header-sub">{{batchMode ? '再次点击列表项可取消选择' : currentTitle + ' · 共 ' + total + ' 个钓点'}}</view>
+      <view class="header-sub" wx:if="{{!batchMode}}">{{currentTitle}} · 共 {{total}} 个钓点</view>
+      <view class="header-sub" wx:else>再次点击列表项可取消选择</view>
     </view>
-    <view class="header-btns">
-      <view wx:if="{{!batchMode}}" class="map-btn" bindtap="goMapPage" hover-class="map-btn-hover">🗺️ 附近钓点</view>
-      <view class="map-btn" bindtap="toggleBatch" hover-class="map-btn-hover">{{batchMode ? '✕ 取消' : '☑️ 批量'}}</view>
+    <view class="header-btns" wx:if="{{!batchMode}}">
+      <!-- 视图切换控件：地图 / 列表（默认打开地图视图） -->
+      <view class="view-switch">
+        <view class="view-switch-item {{viewMode=='map'?'view-switch-active':''}}" data-mode="map" bindtap="onViewModeChange">地图</view>
+        <view class="view-switch-item {{viewMode=='list'?'view-switch-active':''}}" data-mode="list" bindtap="onViewModeChange">列表</view>
+      </view>
+      <!-- 批量管理：仅在列表视图展示（地图视图隐藏低频批量按钮） -->
+      <view wx:if="{{viewMode=='list'}}" class="batch-btn" bindtap="toggleBatch" hover-class="map-btn-hover">☑️ 批量</view>
+    </view>
+    <view class="header-btns" wx:else>
+      <view class="map-btn" bindtap="toggleBatch" hover-class="map-btn-hover">✕ 取消</view>
     </view>
   </view>
 
-  <!-- 模式/团队切换器 -->
+  <!-- 分组栏：私有钓点 | 团队钓点（永不空军）+ 钓点总数；右侧：管理（团队）/ 附近钓点 -->
   <view class="mode-bar">
     <scroll-view scroll-x class="mode-scroll" show-scrollbar="{{false}}" enhanced>
       <view class="mode-group">
-        <view class="mode-item {{mode=='private'?'mode-active':''}}" bindtap="switchPrivate">🔒 私有钓点</view>
-        <view class="mode-item {{mode=='neverEmpty'?'mode-active':''}}" bindtap="switchNeverEmpty">🐟 永不空军</view>
+        <view class="mode-item {{mode=='private'?'mode-active':''}}" bindtap="switchPrivate">🔒 私有钓点<text class="mode-count">{{groupCounts.private}}</text></view>
+        <view class="mode-item {{mode=='neverEmpty'?'mode-active':''}}" bindtap="switchNeverEmpty">🐟 永不空军<text class="mode-count">{{groupCounts.neverEmpty}}</text></view>
       </view>
     </scroll-view>
     <!-- 管理按钮：团队钓点 / 永不空军分组时展示 -->
     <view wx:if="{{mode=='neverEmpty'}}" class="mode-manage mode-manage-active" bindtap="goTeamList" hover-class="map-btn-hover">管理</view>
+    <!-- 附近钓点：高权重高亮，点击自动刷新优先展示周边钓点 -->
+    <view class="nearby-btn" bindtap="onNearbyRefresh" hover-class="map-btn-hover">📍 附近钓点</view>
   </view>
 
-  <!-- 搜索框：按钓点名称 / 备注模糊搜索（查询在云函数端执行） -->
+  <!-- 搜索框：按钓点名称 / 备注模糊搜索（查询在云函数端执行，两视图共用） -->
   <view class="search-bar">
     <view class="search-box">
       <text class="search-icon">🔍</text>
@@ -44,7 +203,7 @@
     </view>
   </view>
 
-  <!-- 筛选面板 -->
+  <!-- 筛选面板（两视图共用） -->
   <view class="filter-panel">
     <!-- 一级收费标签（横向滚动）+ 更多筛选入口 -->
     <view class="fee-row">
@@ -70,269 +229,242 @@
       <view class="ft-tag" wx:for="{{activeFilterTags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveFilterTag">{{item.label}} <text class="ft-x">✕</text></view>
       <view class="ft-clear" bindtap="onClearFilters" hover-class="map-btn-hover">一键清空</view>
     </view>
-    <view class="status-hint" wx:if="{{statusFilter=='正常' && hiddenInvalidCount}}">已隐藏 {{hiddenInvalidCount}} 个作废钓点，可在「更多筛选」切换状态查看</view>
+    <!-- 精简筛选提示 -->
+    <view class="status-hint" wx:if="{{statusFilter=='正常' && hiddenInvalidCount}}">⚠️ 存在 {{hiddenInvalidCount}} 个归档作废钓点，可在「更多筛选」开启显示</view>
   </view>
 
-  <!-- 当前位置实况天气卡片 -->
-  <view class="weather-card">
-    <!-- 加载中：骨架屏 -->
-    <block wx:if="{{weatherStatus === 'loading'}}">
-      <view class="weather-skeleton">
-        <view class="skel-bar skel-warn"></view>
-        <view class="skel-row">
-          <view class="skel-block skel-icon"></view>
-          <view class="skel-col">
-            <view class="skel-block skel-temp"></view>
-            <view class="skel-block skel-text"></view>
-          </view>
+  <!-- ============================================================
+       地图视图（默认首页）
+       ============================================================ -->
+  <block wx:if="{{viewMode=='map'}}">
+    <!-- 地图区域（核心）：当前定位居中，标记当前分组全部钓点 -->
+    <view class="map-area">
+      <map
+        id="homeMap"
+        class="map"
+        latitude="{{mapCenterLat}}"
+        longitude="{{mapCenterLng}}"
+        scale="{{mapScale}}"
+        markers="{{mapMarkers}}"
+        include-points="{{mapIncludePoints}}"
+        show-location
+        bindmarkertap="onMarkertap"
+        bindregionchange="onMapRegionChange"
+      ></map>
+      <!-- 右上角定位按钮：一键回到当前位置 -->
+      <view class="locate-btn {{locating?'locate-btn-loading':''}}" bindtap="onLocateTap" hover-class="locate-btn-hover">📌</view>
+      <!-- 标点加载提示 -->
+      <view class="map-loading" wx:if="{{mapLoading}}"><text>正在加载标点...</text></view>
+      <!-- 选中钓点浮窗：名称 / 距离 / 类型 / 近期上鱼，点击进入详情 -->
+      <view class="marker-popup" wx:if="{{selectedMarker}}" bindtap="goMarkerDetail" hover-class="marker-popup-hover">
+        <view class="mp-head">
+          <view class="mp-title {{selectedMarker.invalid?'title-invalid':''}}">{{selectedMarker.name}}</view>
+          <view class="mp-recent" wx:if="{{selectedMarker.recentCatch}}">🎣 近期上鱼</view>
+          <view class="mp-close" catchtap="onCloseMarkerPopup">✕</view>
         </view>
-        <view class="skel-row">
-          <view class="skel-block skel-meta"></view>
-          <view class="skel-block skel-meta"></view>
-          <view class="skel-block skel-meta"></view>
-          <view class="skel-block skel-meta"></view>
+        <view class="mp-meta">
+          <view class="tag {{selectedMarker.feeClass}}">{{selectedMarker.feeType}}</view>
+          <view class="tag tag-gray" wx:if="{{selectedMarker.waterType}}">{{selectedMarker.waterType}}</view>
+          <view class="tag tag-invalid" wx:if="{{selectedMarker.invalid}}">已归档</view>
         </view>
-        <view class="skel-row skel-hour-row">
-          <view class="skel-block skel-hour" wx:for="{{[1,2,3,4,5,6]}}" wx:key="*this"></view>
-        </view>
-      </view>
-    </block>
-
-    <!-- 正常展示 -->
-    <block wx:elif="{{weatherStatus === 'ok' && weather}}">
-      <!-- 天气预警提示条（无预警隐藏；文字精简展示） -->
-      <view class="weather-warn" wx:if="{{weather.hasWarn}}" bindtap="onWarnTap" data-index="0">
-        <text class="warn-icon">⚠️</text>
-        <text class="warn-text">{{weather.warning[0].brief || weather.warning[0].levelText}}：{{weather.warning[0].headShort || weather.warning[0].headline}}</text>
-        <text class="warn-more">详情 ›</text>
-      </view>
-
-      <!-- 位置 + 刷新 + 折叠开关：点击头部展开/收起详情，避免天气卡片挤压钓点列表 -->
-      <view class="weather-head" bindtap="onWeatherToggle" hover-class="weather-btn-hover">
-        <view class="weather-place">📍 {{weatherAddr || weather.place || '当前位置'}}</view>
-        <view class="weather-refresh" catchtap="onRefreshWeather" hover-class="weather-btn-hover">🔄 刷新</view>
-        <view class="weather-toggle">{{weatherCollapsed ? '展开 ▾' : '收起 ▴'}}</view>
-      </view>
-
-      <!-- 折叠态：一行摘要，保证钓点列表有足够展示空间 -->
-      <view wx:if="{{weatherCollapsed}}" class="weather-collapsed">
-        <text class="weather-collapsed-icon">{{weather.emoji}}</text>
-        <text class="weather-collapsed-temp">{{weather.temp}}°</text>
-        <text class="weather-collapsed-text">{{weather.text}}</text>
-        <text class="weather-collapsed-meta" wx:if="{{weather.windDir || weather.windScale}}">{{weather.windDir}} {{weather.windScale}}</text>
-        <text class="weather-collapsed-meta" wx:if="{{weather.humidity}}">湿度 {{weather.humidity}}</text>
-      </view>
-
-      <!-- 展开态：完整天气详情 -->
-      <block wx:else>
-        <!-- 主区域：温度 / 天气描述 / 体感 -->
-        <view class="weather-main">
-        <view class="weather-icon">{{weather.emoji}}</view>
-        <view class="weather-info">
-          <view class="weather-temp">{{weather.temp}}<text class="weather-deg">°</text></view>
-          <view class="weather-text">{{weather.text}}</view>
-          <view class="weather-feel">体感 {{weather.feelsLike}}°</view>
+        <view class="mp-foot">
+          <view class="mp-dist {{selectedMarker.distanceNum <= 20 ? 'dist-near' : ''}}">{{selectedMarker.distance || '--'}}</view>
+          <view class="mp-detail">查看详情 ›</view>
         </view>
       </view>
+    </view>
 
-      <!-- 一行气象指标 -->
-      <view class="weather-meta">
-        <view class="weather-meta-item">
-          <text class="meta-icon">💨</text>
-          <text class="meta-val">{{weather.windDir || '--'}} {{weather.windScale || ''}}</text>
-        </view>
-        <view class="weather-meta-item">
-          <text class="meta-icon">💧</text>
-          <text class="meta-val">湿度 {{weather.humidity}}</text>
-        </view>
-        <view class="weather-meta-item">
-          <text class="meta-icon">🧭</text>
-          <text class="meta-val">气压 {{weather.pressure}}</text>
-        </view>
-        <view class="weather-meta-item">
-          <text class="meta-icon">👁</text>
-          <text class="meta-val">能见度 {{weather.vis}}</text>
+    <!-- 天气卡片（地图下方）：默认当前位置天气，点选钓点后自动切换为该钓点天气 -->
+    <template is="weatherCard" data="{{weatherStatus, weather, weatherAddr, weatherCollapsed, weatherTarget, weatherPointName}}"/>
+
+    <!-- AI 快速建议卡片（天气下方、列表上方，AI 服务失败时隐藏） -->
+    <view class="quick-advice-card" wx:if="{{quickAdvice}}" bindtap="goAiAdvice" hover-class="quick-advice-hover">
+      <view class="qa-emoji">🎣</view>
+      <view class="qa-text">{{quickAdvice}}</view>
+      <view class="qa-arrow">详情 ›</view>
+    </view>
+
+    <!-- 视野内钓点简易列表（地图下方，可收起）：展示地图视野内的钓点 -->
+    <view class="nearby-panel">
+      <view class="nearby-head">
+        <view class="nearby-title">🎯 视野内钓点<text class="nearby-count">{{nearbyList.length}}</text></view>
+        <view class="nearby-actions">
+          <view class="nearby-toggle" bindtap="onNearbyToggle" hover-class="map-btn-hover">{{nearbyCollapsed ? '展开 ▾' : '收起 ▴'}}</view>
         </view>
       </view>
-
-      <!-- 潮汐 / 风向预留展示区（潮汐数据暂未接入，先占位） -->
-      <view class="weather-tide">
-        <view class="tide-cell">
-          <text class="tide-icon">💨</text>
-          <text class="tide-label">风向</text>
-          <text class="tide-val">{{weather.windDir || '--'}}{{weather.windScale ? ' ' + weather.windScale : ''}}</text>
-        </view>
-        <view class="tide-cell tide-empty">
-          <text class="tide-icon">🌊</text>
-          <text class="tide-label">潮汐</text>
-          <text class="tide-val">数据待接入</text>
-        </view>
-      </view>
-
-      <!-- 未来24小时逐时预报（横向滑动） -->
-      <view class="weather-hourly">
-        <view class="hourly-title">🕐 未来24小时</view>
-        <scroll-view scroll-x class="hourly-scroll" show-scrollbar="{{false}}" enhanced>
-          <view class="hourly-row">
-            <view class="hourly-col" wx:for="{{weather.hourly}}" wx:key="index">
-              <text class="h-time">{{item.time}}</text>
-              <text class="h-icon">{{item.emoji}}</text>
-              <text class="h-temp">{{item.temp}}°</text>
-              <text class="h-prob {{item.probClass}}">{{item.probText}}</text>
+      <block wx:if="{{!nearbyCollapsed}}">
+        <!-- 视野内钓点条目：图片 / 名称 / 距离（近距离高亮）/ 类型 / 鱼种 / 近期上鱼 / 归档标记 / 详情箭头 -->
+        <view class="nearby-list" wx:if="{{nearbyList.length}}">
+          <view class="nearby-item" wx:for="{{nearbyList}}" wx:key="_id" data-id="{{item._id}}" bindtap="goNearbyDetail" hover-class="item-hover">
+            <view class="cover-wrap">
+              <image wx:if="{{item.cover}}" src="{{item.cover}}" class="cover" mode="aspectFill"/>
+              <view wx:else class="cover cover-placeholder">🎣</view>
             </view>
+            <view class="item-info">
+              <view class="item-head">
+                <view class="title {{item.invalid?'title-invalid':''}}">{{item.name}}</view>
+                <view class="recent-badge" wx:if="{{item.recentCatch}}">🎣 近期上鱼</view>
+                <view class="dist {{item.distNear?'dist-near':''}} {{item.distFar?'dist-far':''}}" wx:if="{{item.distance}}">{{item.distance}}</view>
+              </view>
+              <view class="tags">
+                <view class="tag {{item.feeClass}}">{{item.feeType}}</view>
+                <view class="tag tag-gray" wx:if="{{item.waterType}}">{{item.waterType}}</view>
+                <view class="tag tag-invalid" wx:if="{{item.invalid}}">已归档</view>
+              </view>
+              <view class="fish-row" wx:if="{{item.fishPreview.length}}">
+                <view class="fish-chip" wx:for="{{item.fishPreview}}" wx:key="*this">{{item}}</view>
+                <view class="fish-more" wx:if="{{item.fishMore}}">+{{item.fishMore}}</view>
+              </view>
+            </view>
+            <view class="arrow">›</view>
           </view>
-        </scroll-view>
-      </view>
-
-      <!-- 钓鱼指数 + 紫外线 -->
-      <view class="weather-idx-row">
-        <view class="weather-idx-card">
-          <view class="idx-title">🎣 钓鱼指数</view>
-          <view class="idx-level" wx:if="{{weather.fishing}}">{{weather.fishing.category || '--'}}</view>
-          <view class="idx-text" wx:if="{{weather.fishing && weather.fishing.text}}">{{weather.fishing.text}}</view>
-          <view class="idx-text" wx:else>暂无钓鱼指数</view>
         </view>
-        <view class="weather-idx-card">
-          <view class="idx-title">☀️ 紫外线</view>
-          <view class="idx-level" wx:if="{{weather.uv}}">{{weather.uv.category || '--'}}<text class="idx-num" wx:if="{{weather.uvIndex !== '--'}}">（{{weather.uvIndex}}）</text></view>
-          <view class="idx-text" wx:if="{{weather.uv && weather.uv.text}}">{{weather.uv.text}}</view>
-          <view class="idx-text" wx:else>暂无紫外线指数</view>
+        <!-- 视野空状态 + 查看附近钓点引导 -->
+        <view wx:elif="{{!mapLoading}}" class="nearby-empty">
+          <view class="nearby-empty-text">当前视野暂无钓点</view>
+          <view class="nearby-empty-btn" bindtap="onNearbyRefresh" hover-class="map-btn-hover">📍 查看附近钓点</view>
         </view>
-      </view>
       </block>
-    </block>
+    </view>
+  </block>
 
-    <!-- 定位被拒 -->
-    <block wx:elif="{{weatherStatus === 'denied'}}">
-      <view class="weather-fail">📍 未获得定位权限，无法展示当前位置天气</view>
-      <view class="weather-fail-btn" bindtap="onRefreshWeather" hover-class="weather-btn-hover">重新获取</view>
-    </block>
+  <!-- ============================================================
+       列表视图（和之前优化后的列表页一致，完整业务能力保留）
+       ============================================================ -->
+  <block wx:else>
+    <!-- 天气卡片（逻辑同上） -->
+    <template is="weatherCard" data="{{weatherStatus, weather, weatherAddr, weatherCollapsed, weatherTarget, weatherPointName}}"/>
 
-    <!-- 接口异常 -->
-    <block wx:else>
-      <view class="weather-fail">🌥 {{weatherError || '天气服务暂时不可用，请稍后刷新'}}</view>
-      <view class="weather-fail-btn" bindtap="onRefreshWeather" hover-class="weather-btn-hover">🔄 刷新</view>
-    </block>
-  </view>
+    <!-- AI 快速建议卡片（列表视图中同样显示） -->
+    <view class="quick-advice-card" wx:if="{{quickAdvice}}" bindtap="goAiAdvice" hover-class="quick-advice-hover">
+      <view class="qa-emoji">🎣</view>
+      <view class="qa-text">{{quickAdvice}}</view>
+      <view class="qa-arrow">详情 ›</view>
+    </view>
 
-  <!-- 钓点列表：普通容器，随页面整体滚动（天气卡片展开后下滑即可看到列表） -->
-  <view class="list-scroll">
-    <view class="list-inner">
-      <!-- 首次加载中 -->
-      <view wx:if="{{listLoading && !filteredList.length}}" class="empty">
-        <view class="empty-icon">🎣</view>
-        <view class="empty-text">正在加载钓点...</view>
-      </view>
+    <!-- 完整钓点列表：普通容器，随页面整体滚动 -->
+    <view class="list-scroll">
+      <view class="list-inner">
+        <!-- 首次加载中 -->
+        <view wx:if="{{listLoading && !filteredList.length}}" class="empty">
+          <view class="empty-icon">🎣</view>
+          <view class="empty-text">正在加载钓点...</view>
+        </view>
 
-      <!-- 加载失败（首页）：友好提示 + 重试 -->
-      <view wx:elif="{{loadError && !filteredList.length}}" class="load-error">
-        <view class="load-error-icon">⚠️</view>
-        <view class="load-error-text">{{loadError}}</view>
-        <view class="load-error-btn" bindtap="onRetry" hover-class="map-btn-hover">重新加载</view>
-      </view>
+        <!-- 加载失败（首页）：友好提示 + 重试 -->
+        <view wx:elif="{{loadError && !filteredList.length}}" class="load-error">
+          <view class="load-error-icon">⚠️</view>
+          <view class="load-error-text">{{loadError}}</view>
+          <view class="load-error-btn" bindtap="onRetry" hover-class="map-btn-hover">重新加载</view>
+        </view>
 
-      <!-- 空状态：区分"隐藏作废" / "筛选无匹配" / "暂无数据" -->
-      <view wx:elif="{{filteredList.length === 0}}" class="empty">
-        <view class="empty-icon">🎣</view>
-        <block wx:if="{{emptyHidden}}">
-          <view class="empty-text">已隐藏 {{hiddenInvalidCount}} 个作废钓点</view>
-          <view class="empty-sub">切换状态为「全部」即可查看</view>
-        </block>
-        <block wx:elif="{{emptyNoTeam}}">
-          <view class="empty-text">还没有加入任何团队</view>
-          <view class="empty-sub">加入团队后，团队钓点会自动同步到「永不空军」分组</view>
-        </block>
-        <block wx:elif="{{emptyNoMatch}}">
-          <view class="empty-text">没有符合条件的钓点</view>
-          <view class="empty-sub">换个筛选条件或搜索关键词试试</view>
-          <view class="empty-btn" bindtap="onClearFilters" hover-class="map-btn-hover">清空筛选</view>
-        </block>
-        <block wx:else>
-          <block wx:if="{{mode === 'team'}}">
-            <view class="empty-text">该团队暂无钓点</view>
-            <view class="empty-sub">点击「+ 添加钓点」或到团队页共享你的钓点</view>
+        <!-- 空状态：区分"隐藏作废" / "筛选无匹配" / "暂无数据" -->
+        <view wx:elif="{{filteredList.length === 0}}" class="empty">
+          <view class="empty-icon">🎣</view>
+          <block wx:if="{{emptyHidden}}">
+            <view class="empty-text">已隐藏 {{hiddenInvalidCount}} 个作废钓点</view>
+            <view class="empty-sub">切换状态为「全部」即可查看</view>
           </block>
-          <block wx:elif="{{mode === 'neverEmpty'}}">
-            <view class="empty-text">你加入的团队还没有共享钓点</view>
-            <view class="empty-sub">添加团队钓点后会自动同步到这里</view>
-            <view class="empty-btn" bindtap="goTeamList" hover-class="map-btn-hover">去管理团队</view>
+          <block wx:elif="{{emptyNoTeam}}">
+            <view class="empty-text">还没有加入任何团队</view>
+            <view class="empty-sub">加入团队后，团队钓点会自动同步到「永不空军」分组</view>
+          </block>
+          <block wx:elif="{{emptyNoMatch}}">
+            <view class="empty-text">没有符合条件的钓点</view>
+            <view class="empty-sub">换个筛选条件或搜索关键词试试</view>
+            <view class="empty-btn" bindtap="onClearFilters" hover-class="map-btn-hover">清空筛选</view>
           </block>
           <block wx:else>
-            <view class="empty-text">暂无钓点</view>
-            <view class="empty-sub">点击右下角 + 添加你的第一个钓点</view>
+            <block wx:if="{{mode === 'team'}}">
+              <view class="empty-text">该团队暂无钓点</view>
+              <view class="empty-sub">点击「+ 添加钓点」或到团队页共享你的钓点</view>
+            </block>
+            <block wx:elif="{{mode === 'neverEmpty'}}">
+              <view class="empty-text">你加入的团队还没有共享钓点</view>
+              <view class="empty-sub">添加团队钓点后会自动同步到这里</view>
+              <view class="empty-btn" bindtap="goTeamList" hover-class="map-btn-hover">去管理团队</view>
+            </block>
+            <block wx:else>
+              <view class="empty-text">暂无钓点</view>
+              <view class="empty-sub">点击右下角 + 添加你的第一个钓点</view>
+            </block>
           </block>
-        </block>
-      </view>
-
-      <view wx:for="{{filteredList}}" wx:key="_id" class="swipe-wrap">
-        <!-- 左滑后露出的删除按钮（批量模式下隐藏） -->
-        <view wx:if="{{!batchMode}}" class="swipe-del" catchtap="onDeleteTap" data-index="{{index}}">删除</view>
-        <!-- 内容层：左滑跟手位移，展开态固定偏移；长按唤起批量管理 -->
-        <view
-          class="swipe-item {{batchMode?'batch-item':''}} {{selectedMap[item._id]?'batch-item-on':''}} {{index===swipeIdx?'swipe-open':''}} {{touchIdx===index?'swipe-no-anim':''}} {{item.invalid?'item-invalid':''}}"
-          style="transform: translateX({{index===swipeIdx ? -160 : (index===touchIdx ? swipeX : 0)}}rpx)"
-          bindtap="goDetail" data-id="{{item._id}}" data-index="{{index}}"
-          bindlongpress="onItemLongPress"
-          hover-class="item-hover" hover-stay-time="80"
-          bindtouchstart="onSwipeStart" bindtouchmove="onSwipeMove" bindtouchend="onSwipeEnd"
-        >
-          <!-- 批量模式勾选框 -->
-          <view wx:if="{{batchMode}}" class="check-box {{selectedMap[item._id]?'check-box-on':''}}" catchtap="onCheckTap" data-id="{{item._id}}">
-            <text wx:if="{{selectedMap[item._id]}}">✓</text>
-          </view>
-          <view class="cover-wrap">
-            <image wx:if="{{item.cover}}" src="{{item.cover}}" class="cover" mode="aspectFill"/>
-            <view wx:else class="cover cover-placeholder">🎣</view>
-          </view>
-          <view class="item-info">
-            <view class="item-head">
-              <view class="title {{item.invalid?'title-invalid':''}}">{{item.name}}</view>
-              <view class="recent-badge" wx:if="{{item.recentCatch}}">🎣 近期上鱼</view>
-              <view class="dist {{item.distFar?'dist-far':''}}" wx:if="{{item.distance}}">{{item.distance}}</view>
-            </view>
-            <view class="tags">
-              <view class="tag {{item.feeClass}}">{{item.feeType}}</view>
-              <view class="tag tag-gray" wx:if="{{item.waterType}}">{{item.waterType}}</view>
-              <view class="tag tag-invalid" wx:if="{{item.invalid}}">已作废</view>
-            </view>
-            <view class="fish-row" wx:if="{{item.fishPreview.length}}">
-              <view class="fish-chip" wx:for="{{item.fishPreview}}" wx:key="*this">{{item}}</view>
-              <view class="fish-more" wx:if="{{item.fishMore}}">+{{item.fishMore}}</view>
-            </view>
-            <view class="record {{item.invalid?'record-invalid':''}}" wx:if="{{mode=='team' && item.creatorShort}}">录入人：{{item.creatorShort}}</view>
-            <view class="record {{item.invalid?'record-invalid':''}}" wx:if="{{mode=='neverEmpty' && item.teamName}}">🏷 {{item.teamName}} · 录入人：{{item.creatorShort}}</view>
-            <!-- 作废钓点：归档/删除快捷入口（批量模式隐藏） -->
-            <view wx:if="{{item.invalid && !batchMode}}" class="invalid-actions">
-              <view class="ia-btn" catchtap="onRestoreTap" data-index="{{index}}">↩️ 恢复</view>
-              <view class="ia-btn ia-del" catchtap="onDeleteTap" data-index="{{index}}">🗑 删除</view>
-            </view>
-            <!-- 正常钓点：归档快捷入口 -->
-            <view wx:if="{{!item.invalid && !batchMode}}" class="archive-entry" catchtap="onArchiveTap" data-index="{{index}}" hover-class="map-btn-hover">归档</view>
-          </view>
-          <view class="arrow">›</view>
         </view>
+
+        <view wx:for="{{filteredList}}" wx:key="_id" class="swipe-wrap">
+          <!-- 左滑后露出的删除按钮（批量模式下隐藏） -->
+          <view wx:if="{{!batchMode}}" class="swipe-del" catchtap="onDeleteTap" data-index="{{index}}">删除</view>
+          <!-- 内容层：左滑跟手位移，展开态固定偏移；长按唤起批量管理 -->
+          <view
+            class="swipe-item {{batchMode?'batch-item':''}} {{selectedMap[item._id]?'batch-item-on':''}} {{index===swipeIdx?'swipe-open':''}} {{touchIdx===index?'swipe-no-anim':''}} {{item.invalid?'item-invalid':''}}"
+            style="transform: translateX({{index===swipeIdx ? -160 : (index===touchIdx ? swipeX : 0)}}rpx)"
+            bindtap="goDetail" data-id="{{item._id}}" data-index="{{index}}"
+            bindlongpress="onItemLongPress"
+            hover-class="item-hover" hover-stay-time="80"
+            bindtouchstart="onSwipeStart" bindtouchmove="onSwipeMove" bindtouchend="onSwipeEnd"
+          >
+            <!-- 批量模式勾选框 -->
+            <view wx:if="{{batchMode}}" class="check-box {{selectedMap[item._id]?'check-box-on':''}}" catchtap="onCheckTap" data-id="{{item._id}}">
+              <text wx:if="{{selectedMap[item._id]}}">✓</text>
+            </view>
+            <view class="cover-wrap">
+              <image wx:if="{{item.cover}}" src="{{item.cover}}" class="cover" mode="aspectFill"/>
+              <view wx:else class="cover cover-placeholder">🎣</view>
+            </view>
+            <view class="item-info">
+              <view class="item-head">
+                <view class="title {{item.invalid?'title-invalid':''}}">{{item.name}}</view>
+                <view class="recent-badge" wx:if="{{item.recentCatch}}">🎣 近期上鱼</view>
+                <view class="dist {{item.distNear?'dist-near':''}} {{item.distFar?'dist-far':''}}" wx:if="{{item.distance}}">{{item.distance}}</view>
+              </view>
+              <view class="tags">
+                <view class="tag {{item.feeClass}}">{{item.feeType}}</view>
+                <view class="tag tag-gray" wx:if="{{item.waterType}}">{{item.waterType}}</view>
+                <!-- 归档标签弱化；点击弹出说明，区分归档/作废语义 -->
+                <view class="tag tag-invalid" wx:if="{{item.invalid}}" catchtap="onArchiveTagTap" data-index="{{index}}" hover-class="tag-hover">已归档</view>
+              </view>
+              <view class="fish-row" wx:if="{{item.fishPreview.length}}">
+                <view class="fish-chip" wx:for="{{item.fishPreview}}" wx:key="*this">{{item}}</view>
+                <view class="fish-more" wx:if="{{item.fishMore}}">+{{item.fishMore}}</view>
+              </view>
+              <view class="record {{item.invalid?'record-invalid':''}}" wx:if="{{mode=='team' && item.creatorShort}}">录入人：{{item.creatorShort}}</view>
+              <view class="record {{item.invalid?'record-invalid':''}}" wx:if="{{mode=='neverEmpty' && item.teamName}}">🏷 {{item.teamName}} · 录入人：{{item.creatorShort}}</view>
+              <!-- 作废钓点：归档/删除快捷入口（批量模式隐藏） -->
+              <view wx:if="{{item.invalid && !batchMode}}" class="invalid-actions">
+                <view class="ia-btn" catchtap="onRestoreTap" data-index="{{index}}">↩️ 恢复</view>
+                <view class="ia-btn ia-del" catchtap="onDeleteTap" data-index="{{index}}">🗑 删除</view>
+              </view>
+              <!-- 正常钓点：归档快捷入口 -->
+              <view wx:if="{{!item.invalid && !batchMode}}" class="archive-entry" catchtap="onArchiveTap" data-index="{{index}}" hover-class="map-btn-hover">归档</view>
+            </view>
+            <view class="arrow">›</view>
+          </view>
+        </view>
+
+        <!-- 加载更多 / 到底提示：弱化"没有更多了"文字，附带查看附近钓点引导 -->
+        <view wx:if="{{listLoading && filteredList.length}}" class="load-more">加载中...</view>
+        <view wx:elif="{{filteredList.length && !hasMore}}" class="load-more">
+          <view class="load-more-text">— 没有更多了 —</view>
+          <view class="load-more-nearby" bindtap="onNearbyRefresh" hover-class="map-btn-hover">📍 查看附近钓点</view>
+        </view>
+        <view wx:elif="{{filteredList.length && hasMore && loadingMore}}" class="load-more">正在加载更多...</view>
       </view>
-
-      <!-- 加载更多 / 到底提示 -->
-      <view wx:if="{{listLoading && filteredList.length}}" class="load-more">加载中...</view>
-      <view wx:elif="{{filteredList.length && !hasMore}}" class="load-more">— 没有更多了 —</view>
-      <view wx:elif="{{filteredList.length && hasMore && loadingMore}}" class="load-more">正在加载更多...</view>
     </view>
-  </view>
+  </block>
 
-  <!-- 批量操作栏 -->
+  <!-- 批量操作栏（仅列表视图批量模式下展示） -->
   <view class="batch-bar" wx:if="{{batchMode}}">
     <view class="batch-all" bindtap="onSelectAll">{{selectedIds.length === filteredList.length && filteredList.length ? '取消全选' : '全选'}}</view>
     <view class="batch-info">已选 {{selectedIds.length}} 项</view>
     <view class="batch-del {{selectedIds.length ? '' : 'batch-del-dis'}}" bindtap="onBatchDelete">删除({{selectedIds.length}})</view>
   </view>
 
-  <!-- 悬浮添加按钮（批量模式下隐藏） -->
+  <!-- 悬浮添加按钮：地图/列表视图均保留（批量模式下隐藏避免遮挡） -->
   <view wx:if="{{!batchMode}}" class="add-btn" bindtap="goAddPoint" hover-class="add-btn-hover">
     <text class="plus">+</text>
   </view>
 
-  <!-- 更多筛选弹窗（半屏底部弹出） -->
+  <!-- 更多筛选弹窗（半屏底部弹出，两视图共用） -->
   <view class="filter-mask" wx:if="{{filterOpen}}" bindtap="closeFilterPopup"></view>
   <view class="filter-sheet" wx:if="{{filterOpen}}">
     <view class="sheet-head">

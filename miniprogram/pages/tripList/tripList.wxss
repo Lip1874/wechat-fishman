@@ -1,0 +1,227 @@
+/* tripList 页面样式 */
+page { background: #f5f5f5; }
+.page { padding-bottom: 40rpx; min-height: 100vh; }
+
+/* TabBar */
+.tab-bar {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  padding: 16rpx 20rpx;
+  border-bottom: 2rpx solid #f0f0f0;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.tab-scroll { flex: 1; white-space: nowrap; }
+.tab-row { display: inline-flex; gap: 16rpx; padding: 4rpx; }
+.tab-item {
+  padding: 12rpx 28rpx;
+  font-size: 28rpx;
+  color: #666;
+  border-radius: 32rpx;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.tab-active {
+  background: #1677ff;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 右上角 + 按钮 */
+.add-btn {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: #1677ff;
+  color: #fff;
+  font-size: 44rpx;
+  text-align: center;
+  line-height: 60rpx;
+  font-weight: 300;
+  margin-left: 16rpx;
+  box-shadow: 0 4rpx 16rpx rgba(22,119,255,0.3);
+}
+.add-btn-hover { transform: scale(0.95); }
+
+/* 行程列表 */
+.trip-list {
+  padding: 20rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.trip-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 24rpx 28rpx;
+  box-shadow: 0 2rpx 10rpx rgba(0,0,0,0.04);
+  transition: all 0.2s;
+}
+.trip-card-hover {
+  background: #fafbfc;
+  transform: scale(0.995);
+}
+.trip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.trip-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 16rpx;
+}
+
+/* 状态标签 */
+.trip-status {
+  font-size: 22rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+.status-planned {
+  background: #e6f4ff;
+  color: #1677ff;
+}
+.status-ongoing {
+  background: #f6ffed;
+  color: #389e0d;
+}
+.status-completed {
+  background: #f5f5f5;
+  color: #999;
+}
+.status-cancelled {
+  background: #fff1f0;
+  color: #cf1322;
+}
+
+.trip-date {
+  font-size: 26rpx;
+  color: #666;
+  margin-bottom: 10rpx;
+}
+.trip-meta {
+  display: flex;
+  gap: 24rpx;
+  font-size: 24rpx;
+  color: #888;
+  margin-bottom: 16rpx;
+}
+
+/* 成员头像 */
+.trip-members {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx solid #f5f5f5;
+}
+.member-avatar {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2rpx solid #fff;
+  margin-left: -8rpx;
+  background: #f0f0f0;
+}
+.member-avatar:first-child { margin-left: 0; }
+.avatar-img { width: 100%; height: 100%; }
+.avatar-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1677ff, #69b1ff);
+  color: #fff;
+  font-size: 24rpx;
+  font-weight: 500;
+}
+.member-more {
+  font-size: 22rpx;
+  color: #999;
+  background: #f0f0f0;
+  padding: 6rpx 14rpx;
+  border-radius: 20rpx;
+  margin-left: 8rpx;
+}
+
+/* 空状态 */
+.empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 160rpx 40rpx;
+}
+.empty-emoji { font-size: 120rpx; margin-bottom: 20rpx; }
+.empty-title { font-size: 32rpx; color: #666; margin-bottom: 10rpx; }
+.empty-sub { font-size: 26rpx; color: #aaa; margin-bottom: 40rpx; }
+.empty-btn {
+  background: #1677ff;
+  color: #fff;
+  padding: 20rpx 48rpx;
+  border-radius: 40rpx;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+.empty-btn-hover { transform: scale(0.96); }
+
+/* 骨架屏 */
+.loading-wrap { padding: 20rpx 24rpx; display: flex; flex-direction: column; gap: 16rpx; }
+.skel-item {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 24rpx 28rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.skel-line {
+  height: 22rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.2s infinite;
+}
+.skel-title { width: 40%; height: 28rpx; }
+.skel-sub { width: 60%; }
+.skel-sub2 { width: 30%; height: 18rpx; }
+@keyframes skeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* 加载更多 */
+.load-more {
+  text-align: center;
+  padding: 24rpx;
+  font-size: 24rpx;
+  color: #aaa;
+}
+
+/* 回到顶部 */
+.back-top {
+  position: fixed;
+  right: 32rpx;
+  bottom: 120rpx;
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  background: #1677ff;
+  color: #fff;
+  text-align: center;
+  line-height: 80rpx;
+  font-size: 36rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.15);
+  z-index: 100;
+}
