@@ -1,4 +1,4 @@
-const { call } = require('../../utils/api')
+const { call, getOpenId } = require('../../utils/api')
 const { requestSubscribe, isSubscribeReady } = require('../../utils/subscribe')
 
 const STATUS_STYLE = {
@@ -36,8 +36,10 @@ Page({
     this.setData({ remindReady: isSubscribeReady('tripStart') })
     if (this.tripId) {
       this.fetchDetail()
-      call('getOpenId').then(openid => {
+      getOpenId().then(openid => {
         this.setData({ currentUserOpenid: openid || '' })
+        // 详情可能先于 openid 返回，这里补算一次成员身份
+        this.updateMemberFlags(openid || '')
       }).catch(() => {})
     }
   },

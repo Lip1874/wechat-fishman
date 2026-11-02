@@ -139,16 +139,21 @@ async function checkPointAccessible(pointId, openid) {
 exports.main = async (event) => {
   const OPENID = cloud.getWXContext().OPENID
   const action = event.action
+  // 兼容两种入参形态：{ action, ...字段 } 与 { action, data: { ...字段 } }
+  // 小程序端页面统一走 { action, data }，此前未解包导致 tripId/tripName 恒为空
+  const params = event.data && typeof event.data === 'object'
+    ? Object.assign({}, event, event.data)
+    : event
   try {
     switch (action) {
-      case 'createTrip':   return await createTrip(OPENID, event)
-      case 'getMyTrips':   return await getMyTrips(OPENID, event)
-      case 'getTripDetail':return await getTripDetail(OPENID, event)
-      case 'joinTrip':     return await joinTrip(OPENID, event)
-      case 'leaveTrip':    return await leaveTrip(OPENID, event)
-      case 'updateTrip':   return await updateTrip(OPENID, event)
-      case 'dismissTrip':  return await dismissTrip(OPENID, event)
-      case 'suggestTrip':  return await suggestTrip(OPENID, event)
+      case 'createTrip':   return await createTrip(OPENID, params)
+      case 'getMyTrips':   return await getMyTrips(OPENID, params)
+      case 'getTripDetail':return await getTripDetail(OPENID, params)
+      case 'joinTrip':     return await joinTrip(OPENID, params)
+      case 'leaveTrip':    return await leaveTrip(OPENID, params)
+      case 'updateTrip':   return await updateTrip(OPENID, params)
+      case 'dismissTrip':  return await dismissTrip(OPENID, params)
+      case 'suggestTrip':  return await suggestTrip(OPENID, params)
       default: return fail('未知 action: ' + action)
     }
   } catch (err) {
