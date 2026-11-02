@@ -65,6 +65,7 @@ Page({
     pickerLng: 116.4074,
     searchKeyword: '',           // 地点搜索关键词
     searchResults: [],           // 搜索结果 [{id,title,address,latitude,longitude}]
+    catchStats: null,            // 该钓点最近渔获 + 鱼种统计（dianpointService.catchStats）
     form: {
       name: '',
       feeType: '',
@@ -116,6 +117,8 @@ Page({
       this.calcDistanceToUser();
       // 使用钓点自身经纬度获取实况天气（不获取手机定位）
       this.loadPointWeather(p);
+      // 加载该钓点的最近渔获与鱼种统计（失败静默，不影响详情展示）
+      this.loadCatchStats();
       // 私有钓点可编辑时，预加载我的团队（供「移到团队」使用）
       if (p.canEdit && !p.teamId) this.loadMyTeams();
     } catch (err) {
@@ -287,6 +290,46 @@ Page({
     wx.navigateTo({
       url: `/pages/pointAnalysis/pointAnalysis?pointId=${this.pointId}&pointName=${name}`
     })
+  },
+
+  // 记录渔获入口：携带 pointId 跳转记渔获页，实现鱼获↔钓点闭环
+  goAddCatch() {
+    const p = this.data.info;
+    if (!p) return
+    const name = encodeURIComponent(p.name || '')
+    const lat = p.latitude ? `&latitude=${p.latitude}` : ''
+    const lng = p.longitude ? `&longitude=${p.longitude}` : ''
+    wx.navigateTo({
+      url: `/pages/addCatch/addCatch?pointId=${this.pointId}&pointName=${name}${lat}${lng}`
+    })
+  },
+
+  // 加载该钓点的渔获统计（最近90天）：最近渔获列表 + 鱼种计数
+  async loadCatchStats() {
+    try {
+      const res = await call('dianpointService', { action: 'catchStats', id: this.pointId })
+      const recent = (res.recent || []).map(r => {
+        let caughtAtText = ''
+        if (r.caughtAtMs) {
+          const d = new Date(r.caughtAtMs)
+          const pad = n => (n < 10 ? '0' + n : '' + n)
+          caughtAtText = `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+        }
+        return { ...r, caughtAtText }
+      })
+      this.setData({
+        catchStats: {
+          totalCount: res.totalCount || 0,
+          releaseCount: res.releaseCount || 0,
+          recordCount: res.recordCount || 0,
+          species: res.species || [],
+          recent
+        }
+      })
+    } catch (err) {
+      console.warn('加载渔获统计失败', err)
+      this.setData({ catchStats: null })
+    }
   },
 
   // ================= 内联编辑 =================

@@ -559,3 +559,26 @@
   color: #1677ff;
   margin-top: 12rpx;
 }
+
+/* 公开到发现开关行 */
+.public-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.public-main {
+  flex: 1;
+  min-width: 0;
+  margin-right: 20rpx;
+}
+.public-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
+}
+.public-sub {
+  font-size: 22rpx;
+  color: #8a8f99;
+  margin-top: 6rpx;
+  line-height: 1.4;
+}

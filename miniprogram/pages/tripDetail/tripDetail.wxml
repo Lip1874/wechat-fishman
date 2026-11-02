@@ -5,6 +5,11 @@
   </view>
 
   <block wx:elif="{{trip}}">
+    <!-- 分享只读提示（非成员通过分享链接打开） -->
+    <view class="share-banner" wx:if="{{shareView}}">
+      👀 你正在查看分享的行程，加入后可接收行程提醒
+    </view>
+
     <!-- 头部卡片 -->
     <view class="trip-header">
       <view class="trip-title-row">
@@ -45,19 +50,19 @@
     </view>
 
     <!-- 天气预览 -->
-    <view class="section-card" wx:if="{{trip.weather || trip.weatherPreview}}">
+    <view class="section-card" wx:if="{{trip.weatherPreview}}">
       <view class="section-title">🌤 天气预览</view>
       <view class="weather-snap">
         <view class="w-main">
-          <view class="w-emoji">{{trip.weather.emoji || trip.weather.iconEmoji || '🌤'}}</view>
+          <view class="w-emoji">{{trip.weatherPreview.emoji || trip.weatherPreview.iconEmoji || '🌤'}}</view>
           <view class="w-info">
-            <view class="w-temp">{{trip.weather.temp || '--'}}°</view>
-            <view class="w-text">{{trip.weather.text || '暂无数据'}}</view>
+            <view class="w-temp">{{trip.weatherPreview.temp || '--'}}°</view>
+            <view class="w-text">{{trip.weatherPreview.text || '暂无数据'}}</view>
           </view>
         </view>
-        <view class="w-meta" wx:if="{{trip.weather.precip || trip.weather.windDir}}">
-          <text wx:if="{{trip.weather.precip}}">🌧 降水 {{trip.weather.precip}}mm</text>
-          <text wx:if="{{trip.weather.windDir}}">{{trip.weather.windDir}} {{trip.weather.windScale || ''}}级</text>
+        <view class="w-meta" wx:if="{{trip.weatherPreview.precip || trip.weatherPreview.windDir}}">
+          <text wx:if="{{trip.weatherPreview.precip}}">🌧 降水 {{trip.weatherPreview.precip}}mm</text>
+          <text wx:if="{{trip.weatherPreview.windDir}}">{{trip.weatherPreview.windDir}} {{trip.weatherPreview.windScale || ''}}级</text>
         </view>
       </view>
     </view>
@@ -86,16 +91,23 @@
       📤 邀请好友参加
     </button>
 
+    <!-- 行程开始提醒（订阅模板已配置且为成员时展示） -->
+    <button class="remind-btn" wx:if="{{remindReady && isMember}}" bindtap="onRemindMe" hover-class="btn-hover">
+      🔔 行程开始前提醒我
+    </button>
+
     <!-- 底部固定操作栏 -->
     <view class="bottom-bar">
       <!-- 非成员 -->
-      <button wx:if="{{!isMember}}" class="action-btn action-primary" bindtap="onJoinTrip">加入行程</button>
+      <button wx:if="{{!isMember && canJoin}}" class="action-btn action-primary" bindtap="onJoinTrip">加入行程</button>
+      <button wx:elif="{{!isMember && !canJoin}}" class="action-btn action-disabled" disabled>行程已取消</button>
       <!-- 成员非创建者 -->
       <block wx:elif="{{!isCreator}}">
         <button class="action-btn action-danger" bindtap="onLeaveTrip">退出行程</button>
       </block>
       <!-- 创建者 -->
       <block wx:else>
+        <button class="action-btn action-edit" bindtap="onEditTrip">✏️ 编辑</button>
         <button class="action-btn action-danger" bindtap="onDismissTrip">解散行程</button>
       </block>
     </view>

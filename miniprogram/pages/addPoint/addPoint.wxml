@@ -195,6 +195,19 @@
     </view>
   </view>
 
+  <!-- 公开到发现：仅私有钓点可勾选，公开后进入公共钓点池对所有钓友可见 -->
+  <view class="form-card" wx:if="{{mode=='private'}}">
+    <view class="form-item">
+      <view class="public-row">
+        <view class="public-main">
+          <view class="public-title">🌐 公开到「发现」</view>
+          <view class="public-sub">公开后所有钓友可在首页「发现」看到该钓点（不含你的身份信息）</view>
+        </view>
+        <switch checked="{{isPublic}}" bindchange="onPublicToggle" color="#1677ff"/>
+      </view>
+    </view>
+  </view>
+
   <view class="tip">带 * 为必填项，信息越详细越方便钓友找到钓点</view>
 
   <!-- 目标鱼种多选面板 -->

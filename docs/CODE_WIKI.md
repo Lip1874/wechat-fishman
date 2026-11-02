@@ -364,7 +364,21 @@ TabBar 三页：**首页**（index）/ **团队**（teamList）/ **我的**（my
 | isDefault | 种子项标记（禁改禁删） |
 | `_openid` | 归属（每人独立不共享） |
 
-### 7.7 其他
+### 7.7 `subscriptions` — 订阅消息记录（notifyService 维护）
+
+| 字段 | 说明 |
+|------|------|
+| `_openid` | 订阅人（消息推送的 `touser`） |
+| `scene` | `'tripStart'` 行程开始提醒 / `'teamPoint'` 团队新钓点通知（云函数白名单校验） |
+| `targetId` | 订阅对象：行程 `_id` 或团队 `_id`（≤64） |
+| createTime / updateTime | serverDate |
+
+- **一次性订阅**：消息发送成功后由 `consumeSubscription` 删除该记录，与微信侧授权次数语义一致。
+- **幂等**：同 `_openid + scene + targetId` 已存在则只刷新 `updateTime`（视为再次授权）。
+- 建议索引：`scene + targetId`、`_openid + scene + targetId`、`updateTime`。
+- 模板 ID 未配置时**无任何写入**（安全降级，见 `miniprogram/config/subscribe.js`）。
+
+### 7.8 其他
 
 - `active_records`：userService.getStats 预留统计，尚无写入方。
 - `fishing_point`：旧集合，`dianpointService.migratePrivate` 迁移后删除源记录。
@@ -457,7 +471,7 @@ TabBar 三页：**首页**（index）/ **团队**（teamList）/ **我的**（my
 
 1. **导入项目**：微信开发者工具 → 导入本目录（appid 已配置于 project.config.json）。
 2. **开通云开发**：工具顶部「云开发」按钮开通，确认环境 ID（当前 `lip-d1gnihlmk7f339105`；多环境时在 [app.js](file:///Users/lip/微信小程序开发/wechat-fishman/miniprogram/app.js) 的 `ENV_ID` 填写，未开通时云函数调用报 `-601034`）。
-3. **创建数据库集合**（云开发控制台 → 数据库）：`user`、`user_profile`、`dianpoints`、`team`、`fish_records`、`point_option`（可选预留 `active_records`）。集合权限保持默认（仅创建者可读写即可，实际读写均走云函数不受此限制）。
+3. **创建数据库集合**（云开发控制台 → 数据库）：`user`、`user_profile`、`dianpoints`、`team`、`fish_records`、`point_option`、`trips`、`subscriptions`（可选预留 `active_records`）。集合权限保持默认（仅创建者可读写即可，实际读写均走云函数不受此限制）；`subscriptions` 另需建 `scene + targetId` 组合索引。
 4. **部署云函数**：对 `cloudfunctions/` 下 8 个目录逐一右键「上传并部署：云端安装依赖」。或使用 CLI：
    ```bash
    # 需先 tcb login；envId 见 cloudbaserc.json

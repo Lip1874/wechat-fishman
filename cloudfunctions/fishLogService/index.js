@@ -275,6 +275,36 @@ async function pointStats(openid, event) {
   return ok({ groups })
 }
 
+// 校验 pointId 归属：本人私有 / 所属团队 / 公开点可关联；通过返回钓点文档，否则返回 null
+async function resolvePointForWrite(pointId, openid) {
+  const res = await db.collection('dianpoints').doc(pointId).get().catch(() => null)
+  if (!res || !res.data) return null
+  const p = res.data
+  if (p.visibility === 'public') return p
+  if (p.teamId) {
+    const team = await db.collection('team').doc(p.teamId).get().then(r => r.data).catch(() => null)
+    if (team && (team.memberOpenids || []).indexOf(openid) > -1) return p
+    return null
+  }
+  return p._openid === openid ? p : null
+}
+
+// 历史链路兜底：pointId 缺失时，仅在本人私有 / 本人所在团队范围内按精确名称匹配并补全 pointId
+// 不跨用户匹配，不做任何写回，避免误关联他人钓点
+async function findPointByNameForWrite(name, openid) {
+  let res = await db.collection('dianpoints')
+    .where({ _openid: openid, teamId: '', name })
+    .limit(1).get().catch(() => ({ data: [] }))
+  if (res.data && res.data.length) return res.data[0]
+  const tRes = await db.collection('team').where({ memberOpenids: openid }).limit(100).get().catch(() => ({ data: [] }))
+  const teamIds = (tRes.data || []).map(t => t._id)
+  if (!teamIds.length) return null
+  res = await db.collection('dianpoints')
+    .where({ teamId: _.in(teamIds), name })
+    .limit(1).get().catch(() => ({ data: [] }))
+  return (res.data && res.data.length) ? res.data[0] : null
+}
+
 // 新增/编辑：仅本人
 async function save(openid, event) {
   if (!(await checkLoggedIn(openid))) return fail('请先登录', 3)
@@ -289,8 +319,18 @@ async function save(openid, event) {
   const bait = String(data.bait || '').slice(0, BAIT_MAX)
   const isReleased = !!data.isReleased
   const remark = String(data.remark || '').slice(0, REMARK_MAX)
-  const pointId = String(data.pointId || '').slice(0, 64)
-  const pointName = String(data.pointName || '').slice(0, 50)
+  let pointId = String(data.pointId || '').slice(0, 64)
+  let pointName = String(data.pointName || '').slice(0, 50)
+  // pointId 归属校验：本人 / 所属团队 / 公开池钓点才允许关联；非法直接拒绝并给可读提示
+  if (pointId) {
+    const point = await resolvePointForWrite(pointId, openid)
+    if (!point) return fail('关联的钓点不存在或无权限，请重新选择钓点', 3)
+    if (!pointName) pointName = String(point.name || '').slice(0, 50)
+  } else if (pointName) {
+    // 兜底：按名称在本人/团队范围内匹配补全 pointId（历史数据非破坏迁移，只读匹配）
+    const found = await findPointByNameForWrite(pointName, openid)
+    if (found) pointId = String(found._id || '')
+  }
   let location = null
   if (data.location && typeof data.location === 'object') {
     const lat = clampFloat(data.location.latitude, -90, 90, NaN)

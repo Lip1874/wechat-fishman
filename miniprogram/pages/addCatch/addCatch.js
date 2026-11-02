@@ -60,6 +60,8 @@ Page({
     locationName: '',
     locationAddress: '',
     location: null,
+    // 关联钓点（从钓点详情/分析页进入时携带，提交后写入鱼获记录 pointId）
+    pointId: '',
     // 时间（设计稿未展示时间选择，默认当前时间）
     caughtAtMs: null,
     // 提交
@@ -76,7 +78,7 @@ Page({
     }
     this.setData({ fishIdx: idx })
 
-    // 若有从地图选点带回的位置，则回填
+    // 若有从地图选点/钓点详情带回的位置，则回填
     if (options && options.pointName) {
       this.setData({
         locationName: options.pointName,
@@ -89,6 +91,10 @@ Page({
       // 默认开启记录位置时，自动尝试取一次当前位置（失败静默）
       this.fetchCurrentLocation(true)
     }
+    // 关联钓点 ID：来自钓点详情「记录渔获」/ 分析页「快速记一笔」
+    if (options && options.pointId) {
+      this.setData({ pointId: String(options.pointId) })
+    }
 
     // 恢复本地未保存草稿（未填写内容时不打扰）
     this.restoreDraft()
@@ -99,11 +105,11 @@ Page({
     // 已提交成功：清理草稿
     if (this._submitted) { clearDraft('addCatch'); return }
     const { fishIdx, count, lengthCm, baitIdx, baitName, isReleased, handlingIdx,
-      recordLocation, locationName, locationAddress, location, caughtAtMs } = this.data
+      recordLocation, locationName, locationAddress, location, caughtAtMs, pointId } = this.data
     // 无实际填写内容时不落草稿
     const hasContent = Number(count) > 1 || !!lengthCm || !!baitName || !!locationName
     if (!hasContent) { clearDraft('addCatch'); return }
-    saveDraft('addCatch', { fishIdx, count, lengthCm, baitIdx, baitName, isReleased, handlingIdx, recordLocation, locationName, locationAddress, location, caughtAtMs })
+    saveDraft('addCatch', { fishIdx, count, lengthCm, baitIdx, baitName, isReleased, handlingIdx, recordLocation, locationName, locationAddress, location, caughtAtMs, pointId })
   },
 
   restoreDraft() {
@@ -121,7 +127,8 @@ Page({
       locationName: draft.locationName || '',
       locationAddress: draft.locationAddress || '',
       location: draft.location || null,
-      caughtAtMs: draft.caughtAtMs || Date.now()
+      caughtAtMs: draft.caughtAtMs || Date.now(),
+      pointId: draft.pointId || this.data.pointId || ''
     })
   },
 
@@ -256,7 +263,7 @@ Page({
     const loggedIn = await ensureLogin()
     if (!loggedIn) return
 
-    const { fishOptions, fishIdx, count, lengthCm, isReleased, baitName, recordLocation, location, locationName, caughtAtMs } = this.data
+    const { fishOptions, fishIdx, count, lengthCm, isReleased, baitName, recordLocation, location, locationName, caughtAtMs, pointId } = this.data
     const fish = fishOptions[fishIdx]
     if (!fish) return wx.showToast({ title: '请选择鱼种', icon: 'none' })
     if (!count || count < 1) return wx.showToast({ title: '数量至少为 1', icon: 'none' })
@@ -267,6 +274,8 @@ Page({
       finalLocation = location
       finalPointName = locationName || ''
     }
+    // 显式关联钓点时，始终携带钓点名称（服务端用于兜底匹配与展示）
+    if (pointId && !finalPointName) finalPointName = locationName || ''
 
     this.setData({ submitting: true })
     wx.showLoading({ title: '保存中', mask: true })
@@ -279,6 +288,7 @@ Page({
         lengthCm: lengthCm === '' ? null : lengthCm,
         isReleased,
         caughtAt: caughtAtMs,
+        pointId: pointId || '',
         pointName: finalPointName,
         bait: baitName,
         remark: '',

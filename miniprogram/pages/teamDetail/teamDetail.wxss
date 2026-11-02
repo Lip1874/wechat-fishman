@@ -454,3 +454,18 @@
 .btn-hover {
   opacity: 0.85;
 }
+
+/* 新钓点通知订阅按钮 */
+.btn-notify {
+  flex: 1;
+  height: 80rpx;
+  line-height: 80rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: rgba(22, 119, 255, 0.08);
+  border-radius: 40rpx;
+}
+.btn-notify::after {
+  border: none;
+}

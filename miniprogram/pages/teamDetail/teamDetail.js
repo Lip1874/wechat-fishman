@@ -7,6 +7,7 @@ const FEE_CLASS_MAP = {
 }
 
 const { call, getOpenId, ensureLogin, resolveAvatarUrl } = require('../../utils/api')
+const { requestSubscribe, isSubscribeReady } = require('../../utils/subscribe')
 
 Page({
   data: {
@@ -20,12 +21,14 @@ Page({
     announcementEditing: false,
     announcementDraft: '',
     loading: true,
-    loadError: ''
+    loadError: '',
+    notifyReady: false       // 新钓点通知订阅模板是否已配置（未配置时隐藏按钮）
   },
 
   onLoad(options) {
     const id = options.id || ''
     this.teamId = id
+    this.setData({ notifyReady: isSubscribeReady('teamPoint') })
     if (!id) {
       wx.showToast({ title: '缺少团队ID', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 800)
@@ -249,6 +252,13 @@ Page({
       if (!ok) return
       wx.navigateTo({ url: `/pages/addPoint/addPoint?mode=team&teamId=${this.teamId}` })
     })
+  },
+  // 订阅「团队新增钓点」通知（模板未配置时按钮不展示）
+  async onSubscribeTeamPoint() {
+    const ok = await requestSubscribe('teamPoint', this.teamId)
+    if (ok) {
+      wx.showToast({ title: '已订阅新钓点通知', icon: 'success' })
+    }
   },
   // 回首页永不空军分组：团队钓点已自动聚合同步，直达该分组强化同步认知
   goHomeTeam() {

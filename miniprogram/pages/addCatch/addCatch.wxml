@@ -113,7 +113,8 @@
       <view class="location-main" wx:if="{{locationName}}">
         <view class="location-name">{{locationName}}</view>
         <view class="location-address">{{locationAddress}}</view>
-        <view class="location-meta">已关联统一位置 ID</view>
+        <view class="location-meta" wx:if="{{pointId}}">已关联钓点，渔获将计入该钓点统计</view>
+        <view class="location-meta" wx:else>已关联统一位置 ID</view>
       </view>
       <view class="location-main" wx:else>
         <view class="location-empty">尚未选择位置</view>

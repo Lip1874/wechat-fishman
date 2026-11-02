@@ -95,7 +95,7 @@ Page({
     weatherPointName: '',        // 选中钓点名称（天气卡片归属展示）
     nearbyList: [],              // 地图视野内钓点简易列表（就近排序）
     nearbyCollapsed: false,      // 视野内钓点列表折叠态
-    groupCounts: { private: 0, neverEmpty: 0 }, // 分组钓点总数（私有/永不空军角标）
+    groupCounts: { private: 0, neverEmpty: 0, public: 0 }, // 分组钓点总数（私有/永不空军/发现角标）
     locating: false,              // 定位按钮 loading 态
     // ---- AI 快速建议（首页天气卡片下方）----
     quickAdvice: '',              // AI 返回的一句话建议
@@ -149,7 +149,12 @@ Page({
     this.loadGroupCounts()
     this.checkLoginGuide()
     // 加载 AI 快速建议（静默失败，不阻塞主流程）
-    this.loadQuickAdvice()
+    // 配额保护：quickAdvice 会消耗 AI 配额，30 分钟内只拉一次，避免每次 onShow 扣费
+    const nowTs = Date.now()
+    if (!this._lastQuickAdviceAt || nowTs - this._lastQuickAdviceAt > 30 * 60 * 1000) {
+      this._lastQuickAdviceAt = nowTs
+      this.loadQuickAdvice()
+    }
   },
 
   // AI 快速建议（一句话）：失败静默，不阻塞首页展示
@@ -250,6 +255,13 @@ Page({
   switchNeverEmpty() {
     if (this.data.mode === 'neverEmpty') return
     this.setData({ mode: 'neverEmpty', teamId: '', currentTitle: '永不空军' })
+    this.reloadData()
+  },
+
+  // 发现：公开钓点池（只读，所有人可见；有定位时按距离就近排序）
+  switchPublic() {
+    if (this.data.mode === 'public') return
+    this.setData({ mode: 'public', teamId: '', currentTitle: '发现 · 附近公共钓点' })
     this.reloadData()
   },
 
@@ -479,6 +491,15 @@ Page({
       status: statusFilter
     }
     if (mode === 'neverEmpty') payload.teamIds = teamIds
+    else if (mode === 'public') {
+      // 发现分组：公开池只读；有定位时传坐标由服务端按距离过滤+就近排序
+      payload.nearby = true
+      if (this.data.userLat && this.data.userLng) {
+        payload.latitude = this.data.userLat
+        payload.longitude = this.data.userLng
+        payload.radiusKm = 30
+      }
+    }
     else payload.teamId = teamId
     call('dianpointService', payload)
       .then(res => {
@@ -535,8 +556,11 @@ Page({
       cover: (item.images && item.images.length) ? item.images[0] : '',
       feeClass: FEE_CLASS_MAP[item.feeType] || 'tag-gray',
       creatorShort: item.creatorName || (item.createOpenid ? item.createOpenid.slice(-6) : ''),
-      distance: '',
-      distanceNum: Infinity
+      // 发现分组：服务端已按球面距离返回 distanceKm，直接格式化展示
+      distance: typeof item.distanceKm === 'number'
+        ? (item.distanceKm < 1 ? Math.round(item.distanceKm * 1000) + 'm' : item.distanceKm.toFixed(1) + 'km')
+        : '',
+      distanceNum: typeof item.distanceKm === 'number' ? item.distanceKm : Infinity
     }
   },
 
@@ -571,8 +595,9 @@ Page({
   // 当前是否有筛选/搜索条件（驱动空状态文案）
   hasActiveFilter() {
     const { searchKeyword, feeFilter, waterTypeValue, fishValue, statusFilter } = this.data
-    // 默认状态筛选「正常」不视为主动筛选：空列表时应提示「暂无钓点」而非「没有符合条件的钓点」
-    return !!(searchKeyword || (feeFilter && feeFilter !== '全部') || waterTypeValue || fishValue || (statusFilter && statusFilter !== '正常'))
+    // 默认状态筛选「正常」「全部」不视为主动筛选：空列表时应提示「暂无钓点」而非「没有符合条件的钓点」
+    // （「全部」不缩小结果集，且该值会持久化，若视为筛选会让「发现」分组的空态引导永远无法展示）
+    return !!(searchKeyword || (feeFilter && feeFilter !== '全部') || waterTypeValue || fishValue || (statusFilter && statusFilter !== '正常' && statusFilter !== '全部'))
   },
 
   // 页面滚动到底部：加载下一页（仅列表视图生效；地图视图数据由视野驱动，不追加分页）
@@ -773,7 +798,7 @@ Page({
     call('dianpointService', { action: 'groupCounts', status: this.data.statusFilter })
       .then(res => {
         this.setData({
-          groupCounts: { private: res.privateCount || 0, neverEmpty: res.neverEmptyCount || 0 }
+          groupCounts: { private: res.privateCount || 0, neverEmpty: res.neverEmptyCount || 0, public: res.publicCount || 0 }
         })
       })
       .catch(() => { /* 计数失败不影响主流程 */ })
@@ -820,6 +845,15 @@ Page({
       status: statusFilter
     }
     if (mode === 'neverEmpty') payload.teamIds = teamIds
+    else if (mode === 'public') {
+      // 地图视图「发现」分组：有定位时同样按距离过滤
+      payload.nearby = true
+      if (this.data.userLat && this.data.userLng) {
+        payload.latitude = this.data.userLat
+        payload.longitude = this.data.userLng
+        payload.radiusKm = 30
+      }
+    }
     else payload.teamId = teamId
     call('dianpointService', payload)
       .then(res => {
@@ -1122,6 +1156,7 @@ Page({
   // 长按钓点条目：直接进入批量管理模式并选中当前项（轻震动反馈）
   onItemLongPress(e) {
     if (this.data.batchMode) return
+    if (this.data.mode === 'public') return // 公开池只读，不进入批量管理
     this._longPressAt = Date.now()
     const id = e.currentTarget.dataset.id
     const selectedMap = {}
@@ -1163,6 +1198,7 @@ Page({
   },
   // 批量删除 -> 二次确认 -> 调云函数
   onBatchDelete() {
+    if (this.data.mode === 'public') return // 公开池只读，不提供批量删除
     const { selectedIds } = this.data
     if (!selectedIds.length) {
       wx.showToast({ title: '请先选择钓点', icon: 'none' })
@@ -1194,6 +1230,7 @@ Page({
   // ---- 左滑删除 ----
   onSwipeStart(e) {
     if (this.data.batchMode) return // 批量模式下禁用左滑
+    if (this.data.mode === 'public') return // 发现分组为只读公开池，禁止左滑删除
     const idx = e.currentTarget.dataset.index
     const t = e.touches[0]
     this.touchStartX = t.clientX
@@ -1231,6 +1268,7 @@ Page({
   },
   // 点击删除按钮 -> 二次确认 -> 删除
   onDeleteTap(e) {
+    if (this.data.mode === 'public') return // 公开池只读，不提供删除
     const idx = e.currentTarget.dataset.index
     const item = this.data.filteredList[idx]
     if (!item) return
@@ -1260,6 +1298,7 @@ Page({
   // 归档快捷操作：标记钓点为作废（二次确认）
   onArchiveTap(e) {
     const idx = e.currentTarget.dataset.index
+    if (this.data.mode === 'public') return // 公开池只读，不可归档
     const item = this.data.filteredList[idx]
     if (!item) return
     wx.showModal({

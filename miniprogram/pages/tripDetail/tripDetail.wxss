@@ -252,3 +252,36 @@ page { background: #f5f5f5; }
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* 分享只读提示横幅 */
+.share-banner {
+  margin: 20rpx 24rpx 0;
+  padding: 18rpx 24rpx;
+  font-size: 24rpx;
+  color: #9254de;
+  background: rgba(146, 84, 222, 0.08);
+  border-radius: 16rpx;
+}
+/* 行程提醒按钮 */
+.remind-btn {
+  margin: 20rpx 24rpx 0;
+  height: 88rpx;
+  line-height: 88rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: rgba(22, 119, 255, 0.08);
+  border-radius: 44rpx;
+}
+.remind-btn::after {
+  border: none;
+}
+.action-disabled {
+  background: #f2f3f5;
+  color: #8a8f99;
+}
+.action-edit {
+  background: #fff;
+  color: #1677ff;
+  border: 2rpx solid #1677ff;
+}

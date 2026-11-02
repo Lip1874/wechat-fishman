@@ -233,12 +233,15 @@ async function getMyTrips(openid, event) {
 }
 
 // ============ 3. getTripDetail ============
+// share=1：分享卡片打开只读视图，非成员可看不可改（编辑/解散等仍走原权限）
 async function getTripDetail(openid, event) {
   const tripId = safeString(event.tripId, 64)
   if (!tripId) return fail('缺少 tripId')
   const trip = await findTrip(tripId)
   if (!trip) return fail('行程不存在或已删除', 2)
-  if (!isMember(trip, openid)) return fail('无权限访问该行程', 3)
+  const member = isMember(trip, openid)
+  const shareView = event.share === 1 || event.share === '1'
+  if (!member && !shareView) return fail('无权限访问该行程', 3)
 
   const members = await loadMemberProfiles(trip.memberOpenids || [])
   const memberStatus = trip.memberStatus || {}
@@ -272,6 +275,8 @@ async function getTripDetail(openid, event) {
   }
 
   return ok({
+    shareView: shareView && !member, // 当前是否处于分享只读视图
+    canJoin: !member && trip.status !== 'cancelled', // 分享落地页是否可加入
     trip: {
       _id: trip._id,
       tripName: trip.tripName,

@@ -132,6 +132,29 @@
       </view>
     </view>
 
+    <!-- 最近渔获与鱼种统计（最近90天，鱼获↔钓点闭环前置展示） -->
+    <view class="card" wx:if="{{catchStats}}">
+      <view class="card-title">🧺 最近渔获</view>
+      <block wx:if="{{catchStats.recordCount > 0}}">
+        <view class="catch-summary">近90天 {{catchStats.recordCount}} 次记录 · 共 {{catchStats.totalCount}} 条 · 放流 {{catchStats.releaseCount}} 条</view>
+        <view class="fish-chips" wx:if="{{catchStats.species.length}}">
+          <view class="chip" wx:for="{{catchStats.species}}" wx:key="name">{{item.name}} ×{{item.count}}</view>
+        </view>
+        <view class="catch-item" wx:for="{{catchStats.recent}}" wx:key="_id">
+          <view class="catch-main">
+            <text class="catch-fish">{{item.fishName}} ×{{item.count}}</text>
+            <text class="catch-sub">{{item.caughtAtText}}<text wx:if="{{item.anglerName}}"> · {{item.anglerName}}</text><text wx:if="{{item.lengthCm}}"> · {{item.lengthCm}}cm</text></text>
+          </view>
+          <view class="catch-tag {{item.isReleased ? 'catch-tag-release' : 'catch-tag-keep'}}">{{item.isReleased ? '放流' : '带走'}}</view>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="catch-empty">该钓点近90天暂无渔获记录</view>
+        <view class="catch-empty-sub">在此钓点上鱼后记一笔，会自动汇总到这里</view>
+      </block>
+      <view class="catch-add" bindtap="goAddCatch" hover-class="btn-hover">🎣 在此钓点记录渔获</view>
+    </view>
+
     <!-- 保存时天气记录（新增钓点时自动存入） -->
     <view class="card" wx:if="{{info.weatherSnap}}">
       <view class="card-title">🌤 保存时天气记录</view>
@@ -341,6 +364,7 @@
     <view class="footer-row" wx:else>
       <button wx:if="{{info.canEdit}}" bindtap="startEdit" class="edit-btn" hover-class="btn-hover">✏️ 编辑</button>
       <button wx:if="{{info.canEdit && !info.teamId}}" bindtap="moveToTeam" class="move-btn" hover-class="btn-hover">📦 移到团队</button>
+      <button bindtap="goAddCatch" class="catch-btn" hover-class="btn-hover">🎣 记录渔获</button>
       <button bindtap="openNav" class="nav-btn" hover-class="btn-hover">📍 立即导航前往</button>
     </view>
   </view>

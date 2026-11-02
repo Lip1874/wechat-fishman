@@ -57,6 +57,7 @@
     <view class="empty-inner-sub" wx:if="{{!memberList.length}}">点击「邀请好友」分享加入，共同维护团队钓点</view>
     <view class="team-actions">
       <button class="btn-invite" open-type="share" bindtap="setShareTeam" hover-class="btn-hover">📤 邀请好友</button>
+      <button wx:if="{{notifyReady}}" class="btn-notify" bindtap="onSubscribeTeamPoint" hover-class="btn-hover">🔔 新钓点通知</button>
       <view wx:if="{{team.isCreator}}" class="btn-danger" bindtap="dismissTeam" hover-class="btn-hover">解散团队</view>
       <view wx:else class="btn-danger" bindtap="leaveTeam" hover-class="btn-hover">退出团队</view>
     </view>

@@ -1,0 +1,9 @@
+{
+  "name": "notifyService",
+  "version": "1.0.0",
+  "description": "订阅消息：授权记录 + 行程开始提醒（定时）+ 团队新钓点通知",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

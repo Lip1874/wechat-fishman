@@ -464,6 +464,18 @@ page{
   border-radius: 18rpx;
   font-weight: 600;
 }
+/* 示例数据标记：种子导入的演示钓点 */
+.sample-badge{
+  flex-shrink: 0;
+  margin-right: 10rpx;
+  font-size: 20rpx;
+  color: #9254de;
+  background: rgba(146, 84, 222, 0.1);
+  border: 2rpx solid rgba(146, 84, 222, 0.25);
+  padding: 2rpx 12rpx;
+  border-radius: 18rpx;
+  font-weight: 600;
+}
 /* 作废钓点快捷操作：恢复 / 删除 */
 .invalid-actions{
   display: flex;

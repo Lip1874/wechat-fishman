@@ -27,6 +27,25 @@ function buildStatusConds(status) {
 const STATUS_OPTIONS = ['正常', '作废']
 const WATER_LEVEL_OPTIONS = ['平水', '涨水', '落水']
 const WIND_WAVE_OPTIONS = ['无风浪', '微风浪', '中风浪', '大风浪']
+// 可见范围：private=仅本人 / team=团队内 / public=公开到「发现」
+// 历史数据没有 visibility 字段：teamId 非空视为 team，否则视为 private，保证旧查询行为不变
+const VISIBILITY_OPTIONS = ['private', 'team', 'public']
+
+function normalizeVisibility(doc) {
+  if (!doc) return 'private'
+  if (VISIBILITY_OPTIONS.indexOf(doc.visibility) > -1) return doc.visibility
+  return doc.teamId ? 'team' : 'private'
+}
+
+// 计算两点间球面距离（km），公开池「附近」排序用
+function distanceKm(lat1, lng1, lat2, lng2) {
+  const R = 6371
+  const rad = d => d * Math.PI / 180
+  const dLat = rad(lat2 - lat1)
+  const dLng = rad(lng2 - lng1)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
 
 // 天气快照白名单：新增钓点时随记录保存，只存关键字段，避免把 getWeather 整包数据写入
 const WEATHER_KEYS = ['place', 'icon', 'text', 'temp', 'feelsLike', 'windDir', 'windScale', 'windSpeed', 'humidity', 'pressure', 'vis', 'updateTime']
@@ -60,6 +79,7 @@ exports.main = async (event) => {
       case 'remove': return await remove(OPENID, event)
       case 'removeMany': return await removeMany(OPENID, event)
       case 'updateStatus': return await updateStatus(OPENID, event)
+      case 'catchStats': return await catchStats(OPENID, event)
       case 'moveToTeam': return await moveToTeam(OPENID, event)
       case 'migratePrivate': return await migratePrivate(OPENID)
       case 'repairOpenid': return await repairOpenid(OPENID)
@@ -117,6 +137,25 @@ async function attachCreatorNames(points) {
   })
 }
 
+// 标记最近 7 天内有鱼获记录的钓点（供列表"近期上鱼"标识），失败静默降级
+async function markRecentCatch(points) {
+  try {
+    const pointIds = points.map(p => p._id).filter(Boolean)
+    if (!pointIds.length) return
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+    const recentCatchSet = new Set()
+    const fres = await db.collection('fish_records')
+      .where({ pointId: _.in(pointIds), caughtAt: _.gte(since) })
+      .field({ pointId: true })
+      .limit(1000)
+      .get()
+    fres.data.forEach(r => { if (r.pointId) recentCatchSet.add(r.pointId) })
+    points.forEach(p => { p.recentCatch = recentCatchSet.has(p._id) })
+  } catch (err) {
+    console.error('query recentCatch error', err)
+  }
+}
+
 // 列表查询：私有 -> 本人创建且无团队归属；团队 -> 成员身份校验通过后查询团队钓点
 // 支持组合筛选（收费/河道类型/鱼种/状态）、关键词搜索（名称/备注）、分页（page/pageSize）
 // 筛选与分页全部在云函数端执行，前端不再一次性拉取全量数据
@@ -126,6 +165,8 @@ async function list(openid, event) {
   const mode = event.mode || 'private'
   let baseWhere
   let teamNameMap = null
+  // 公开池「附近」查询参数（仅 mode=public 生效）
+  let nearby = null
   if (mode === 'team') {
     const teamId = event.teamId
     if (!teamId) return { code: 1, msg: '缺少团队ID' }
@@ -147,6 +188,17 @@ async function list(openid, event) {
       teamNameMap[tid] = team.teamName
     }
     baseWhere = { teamId: _.in(teamIds) }
+  } else if (mode === 'public') {
+    // 公开钓点池：只读，所有用户均可查看；旧数据无 visibility 字段，不会进入该池
+    baseWhere = { visibility: 'public' }
+    if (event.nearby) {
+      const lat = parseFloat(event.latitude)
+      const lng = parseFloat(event.longitude)
+      if (!isNaN(lat) && !isNaN(lng)) {
+        const radiusKm = Math.min(Math.max(parseFloat(event.radiusKm) || 30, 1), 100)
+        nearby = { lat, lng, radiusKm }
+      }
+    }
   } else {
     baseWhere = { _openid: openid, teamId: '' }
   }
@@ -184,6 +236,43 @@ async function list(openid, event) {
   const where = conds.length === 1 ? conds[0] : _.and(conds)
   const query = db.collection('dianpoints').where(where)
 
+  // 公开池「附近」查询：公开池规模较小，先取候选再按球面距离过滤/排序，最后手动分页。
+  // 这样不依赖经纬度字段的存储类型（历史数据可能是字符串），也不会因包围盒误差漏点。
+  if (nearby) {
+    const candidates = await query.orderBy('createTime', 'desc').limit(200).get()
+    const withDist = (candidates.data || [])
+      .map(p => {
+        const plat = Number(p.latitude)
+        const plng = Number(p.longitude)
+        if (!isFinite(plat) || !isFinite(plng)) return null
+        const d = distanceKm(nearby.lat, nearby.lng, plat, plng)
+        if (d > nearby.radiusKm) return null
+        p.distanceKm = Math.round(d * 10) / 10
+        return p
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+
+    const pageSize = Math.min(Math.max(parseInt(event.pageSize) || 10, 1), PAGE_SIZE_MAX)
+    const page = Math.max(parseInt(event.page) || 1, 1)
+    const list = event.all
+      ? withDist.slice(0, PAGE_SIZE_MAX)
+      : withDist.slice((page - 1) * pageSize, page * pageSize)
+    await attachCreatorNames(list)
+    await markRecentCatch(list)
+    // 公开池脱敏：不向任何前端暴露创建者 openid
+    list.forEach(p => { delete p._openid; delete p.createOpenid })
+    return {
+      code: 0,
+      list,
+      total: withDist.length,
+      page,
+      pageSize,
+      hasMore: event.all ? false : page * pageSize < withDist.length,
+      hiddenInvalidCount: 0
+    }
+  }
+
   // 2. 匹配总数（供前端"共 X 个"与空状态判断）
   const totalRes = await query.count()
   const total = totalRes.total || 0
@@ -214,6 +303,11 @@ async function list(openid, event) {
   }
   // 补全录入人昵称（历史数据可能未记录 creatorName）
   attachCreatorNames(res.data)
+  // 公开池：等待昵称补全后再脱敏，避免 creatorName 缺失时前端展示兜底失效
+  if (mode === 'public') {
+    await attachCreatorNames(res.data)
+    res.data.forEach(p => { delete p._openid; delete p.createOpenid })
+  }
 
   // 近期有人上鱼：最近 7 天内该钓点存在鱼获记录（fish_records.pointId 关联），
   // 标记 recentCatch 供列表展示"近期上鱼"标识。云函数端查询无权限限制，失败静默降级。
@@ -269,7 +363,13 @@ async function groupCounts(openid, event) {
     const nRes = await db.collection('dianpoints').where(nConds).count()
     neverEmptyCount = nRes.total || 0
   }
-  return { code: 0, privateCount, neverEmptyCount, teamIds }
+  // 公开池总数（发现分组角标）；旧数据无 visibility 字段，不计入
+  const pubConds = statusConds
+    ? _.and([{ visibility: 'public' }, statusConds])
+    : { visibility: 'public' }
+  const pubRes = await db.collection('dianpoints').where(pubConds).count()
+  const publicCount = pubRes.total || 0
+  return { code: 0, privateCount, neverEmptyCount, publicCount, teamIds }
 }
 
 // 详情：私有仅本人；团队仅成员；share=1 允许通过分享卡片临时查看（不可编辑）
@@ -281,6 +381,8 @@ async function get(openid, event) {
   const p = res.data
   let canEdit = false
   let teamName = ''
+  const visibility = normalizeVisibility(p)
+  const isPublic = visibility === 'public'
   if (p.teamId) {
     const team = await findTeam(p.teamId)
     if (isMember(team, openid)) {
@@ -290,21 +392,128 @@ async function get(openid, event) {
   } else {
     if (p._openid === openid) canEdit = true
   }
-  if (!canEdit && !share) {
+  // 公开池：任何人可查看详情（只读）；团队/私有仍走原权限
+  if (!canEdit && !share && !isPublic) {
     return { code: 3, msg: '无权限访问该钓点' }
   }
   // 历史数据可能未记录录入人昵称，这里按 createOpenid 补全
   if (!p.creatorName) {
     p.creatorName = await getNickName(p.createOpenid || '')
   }
+  // 公开池对非编辑者脱敏，不暴露创建者 openid
+  if (isPublic && !canEdit) {
+    delete p._openid
+    delete p.createOpenid
+  }
   return {
     code: 0,
     point: {
       ...p,
       canEdit,
+      visibility,
+      isPublic,
       teamId: p.teamId || '',
       teamName
     }
+  }
+}
+
+// 钓点渔获统计：最近渔获 + 鱼种统计（详情页展示）
+// 权限：私有仅本人；团队仅成员；公开点任何人可看。仅返回最近 90 天、最多 50 条记录
+async function catchStats(openid, event) {
+  const { id } = event
+  if (!id) return { code: 1, msg: '缺少钓点ID' }
+  const res = await db.collection('dianpoints').doc(id).get().catch(() => null)
+  if (!res || !res.data) return { code: 2, msg: '钓点不存在或已删除' }
+  const p = res.data
+  const visibility = normalizeVisibility(p)
+  let canView = false
+  if (p.teamId) {
+    const team = await findTeam(p.teamId)
+    canView = !!isMember(team, openid)
+  } else {
+    canView = p._openid === openid
+  }
+  if (visibility === 'public') canView = true
+  if (!canView) return { code: 3, msg: '无权限查看该钓点的渔获' }
+
+  const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
+  let records = []
+  try {
+    const fishRes = await db.collection('fish_records')
+      .where({ pointId: id, caughtAt: _.gte(since) })
+      .orderBy('caughtAt', 'desc')
+      .limit(50)
+      .get()
+    records = fishRes.data || []
+  } catch (err) {
+    console.error('catchStats query error', err)
+  }
+
+  // 历史数据兜底：早期鱼获未写入 pointId，仅本人查看时按 pointName 精确匹配本人旧记录。
+  // 只在 pointId 查不到数据时启用，且过滤掉已带 pointId 的记录，避免重复统计；不做任何写回/迁移。
+  if (!records.length && p._openid === openid && p.name) {
+    try {
+      const legacyRes = await db.collection('fish_records')
+        .where({ pointName: p.name, _openid: openid })
+        .orderBy('caughtAt', 'desc')
+        .limit(50)
+        .get()
+      records = (legacyRes.data || []).filter(r => !r.pointId)
+    } catch (err) {
+      console.error('catchStats legacy query error', err)
+    }
+  }
+
+  let totalCount = 0
+  let releaseCount = 0
+  const speciesMap = {}
+  records.forEach(r => {
+    const c = (r.count && r.count > 0) ? r.count : 1
+    totalCount += c
+    if (r.isReleased) releaseCount += c
+    const name = String(r.fishName || '未知鱼种')
+    speciesMap[name] = (speciesMap[name] || 0) + c
+  })
+  const species = Object.keys(speciesMap)
+    .map(name => ({ name, count: speciesMap[name] }))
+    .sort((a, b) => b.count - a.count)
+
+  // 补全最近渔获的钓友昵称（一次批量查询）
+  const anglerMap = {}
+  const openids = [...new Set(records.map(r => r._openid).filter(Boolean))]
+  if (openids.length) {
+    try {
+      const uRes = await db.collection('user_profile')
+        .where({ _openid: _.in(openids) })
+        .limit(1000)
+        .get()
+      uRes.data.forEach(u => {
+        if (u.nickName) anglerMap[u._openid] = String(u.nickName).slice(0, 50)
+      })
+    } catch (err) {
+      console.error('catchStats angler query error', err)
+    }
+  }
+
+  const recent = records.slice(0, 10).map(r => ({
+    _id: r._id,
+    fishName: r.fishName || '',
+    count: (r.count && r.count > 0) ? r.count : 1,
+    lengthCm: typeof r.lengthCm === 'number' ? r.lengthCm : null,
+    isReleased: !!r.isReleased,
+    caughtAtMs: r.caughtAt ? new Date(r.caughtAt).getTime() : null,
+    anglerName: anglerMap[r._openid] || ''
+  }))
+
+  return {
+    code: 0,
+    pointId: id,
+    totalCount,
+    releaseCount,
+    recordCount: records.length,
+    species,
+    recent
   }
 }
 
@@ -330,6 +539,7 @@ async function save(openid, event) {
   if (data.waterLevel && WATER_LEVEL_OPTIONS.indexOf(data.waterLevel) < 0) return { code: 1, msg: '水位参数不合法' }
   if (data.windWave && WIND_WAVE_OPTIONS.indexOf(data.windWave) < 0) return { code: 1, msg: '风浪参数不合法' }
   if (data.fishCaught !== undefined && !Array.isArray(data.fishCaught)) return { code: 1, msg: '钓获鱼种参数不合法' }
+  if (data.visibility !== undefined && VISIBILITY_OPTIONS.indexOf(data.visibility) < 0) return { code: 1, msg: '可见范围参数不合法' }
 
   let targetTeamId = ''
   if (mode === 'team') {
@@ -339,6 +549,11 @@ async function save(openid, event) {
     if (!isMember(team, openid)) return { code: 3, msg: '无权限访问该团队' }
     targetTeamId = teamId
   }
+  // 可见范围：团队点强制 team；私有点可选择 public（公开到「发现」）
+  let targetVisibility = 'private'
+  if (mode === 'team') targetVisibility = 'team'
+  else if (VISIBILITY_OPTIONS.indexOf(data.visibility) > -1) targetVisibility = data.visibility
+  if (mode !== 'team' && targetVisibility === 'team') targetVisibility = 'private'
 
   const payload = {
     name: data.name,
@@ -359,6 +574,7 @@ async function save(openid, event) {
     latitude: data.latitude,
     images: Array.isArray(data.images) ? data.images : [],
     teamId: targetTeamId,
+    visibility: targetVisibility,
     status: data.status === '作废' ? '作废' : '正常', // 状态枚举：正常/作废，默认正常
     updateTime: db.serverDate()
   }
@@ -378,6 +594,10 @@ async function save(openid, event) {
       if (oldPoint._openid !== openid) return { code: 3, msg: '无权限编辑该钓点' }
     }
     payload.teamId = oldPoint.teamId || '' // 归属不可通过编辑改变
+    // 编辑时保留原可见范围；仅在明确传入合法值时更新（团队点强制 team）
+    if (oldPoint.teamId) payload.visibility = 'team'
+    else if (VISIBILITY_OPTIONS.indexOf(data.visibility) > -1) payload.visibility = data.visibility
+    else payload.visibility = normalizeVisibility(oldPoint)
     await db.collection('dianpoints').doc(id).update({ data: payload })
     return { code: 0 }
   }
@@ -389,6 +609,22 @@ async function save(openid, event) {
   // 云函数端 add 不会自动注入 _openid，必须手动写入（私有列表查询依赖该字段）
   payload._openid = openid
   const res = await db.collection('dianpoints').add({ data: payload })
+  // 团队新增钓点后通知已订阅的成员（失败仅记录日志，不影响新增结果）
+  if (targetTeamId) {
+    try {
+      await cloud.callFunction({
+        name: 'notifyService',
+        data: {
+          action: 'sendTeamPointAdded',
+          teamId: targetTeamId,
+          pointId: res._id,
+          pointName: payload.name
+        }
+      })
+    } catch (err) {
+      console.error('notifyService sendTeamPointAdded error', err)
+    }
+  }
   return { code: 0, id: res._id }
 }
 

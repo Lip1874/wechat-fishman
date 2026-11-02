@@ -163,8 +163,8 @@
         <view class="view-switch-item {{viewMode=='map'?'view-switch-active':''}}" data-mode="map" bindtap="onViewModeChange">地图</view>
         <view class="view-switch-item {{viewMode=='list'?'view-switch-active':''}}" data-mode="list" bindtap="onViewModeChange">列表</view>
       </view>
-      <!-- 批量管理：仅在列表视图展示（地图视图隐藏低频批量按钮） -->
-      <view wx:if="{{viewMode=='list'}}" class="batch-btn" bindtap="toggleBatch" hover-class="map-btn-hover">☑️ 批量</view>
+      <!-- 批量管理：仅在列表视图展示（地图视图/发现分组隐藏低频批量按钮，公开池只读不可批量删除） -->
+      <view wx:if="{{viewMode=='list' && mode!='public'}}" class="batch-btn" bindtap="toggleBatch" hover-class="map-btn-hover">☑️ 批量</view>
     </view>
     <view class="header-btns" wx:else>
       <view class="map-btn" bindtap="toggleBatch" hover-class="map-btn-hover">✕ 取消</view>
@@ -177,6 +177,7 @@
       <view class="mode-group">
         <view class="mode-item {{mode=='private'?'mode-active':''}}" bindtap="switchPrivate">🔒 私有钓点<text class="mode-count">{{groupCounts.private}}</text></view>
         <view class="mode-item {{mode=='neverEmpty'?'mode-active':''}}" bindtap="switchNeverEmpty">🐟 永不空军<text class="mode-count">{{groupCounts.neverEmpty}}</text></view>
+        <view class="mode-item {{mode=='public'?'mode-active':''}}" bindtap="switchPublic">🌐 发现<text class="mode-count">{{groupCounts.public}}</text></view>
       </view>
     </scroll-view>
     <!-- 管理按钮：团队钓点 / 永不空军分组时展示 -->
@@ -303,6 +304,7 @@
             <view class="item-info">
               <view class="item-head">
                 <view class="title {{item.invalid?'title-invalid':''}}">{{item.name}}</view>
+                <view class="sample-badge" wx:if="{{item.isSample}}">示例</view>
                 <view class="recent-badge" wx:if="{{item.recentCatch}}">🎣 近期上鱼</view>
                 <view class="dist {{item.distNear?'dist-near':''}} {{item.distFar?'dist-far':''}}" wx:if="{{item.distance}}">{{item.distance}}</view>
               </view>
@@ -384,6 +386,11 @@
               <view class="empty-sub">添加团队钓点后会自动同步到这里</view>
               <view class="empty-btn" bindtap="goTeamList" hover-class="map-btn-hover">去管理团队</view>
             </block>
+            <block wx:elif="{{mode === 'public'}}">
+              <view class="empty-text">附近还没有公开钓点</view>
+              <view class="empty-sub">「发现」是钓友共享的公开钓点池；你也可以新增钓点时勾选「公开到发现」，把好钓位分享给更多人</view>
+              <view class="empty-btn" bindtap="goAddPoint" hover-class="map-btn-hover">+ 添加并公开钓点</view>
+            </block>
             <block wx:else>
               <view class="empty-text">暂无钓点</view>
               <view class="empty-sub">点击右下角 + 添加你的第一个钓点</view>
@@ -393,7 +400,7 @@
 
         <view wx:for="{{filteredList}}" wx:key="_id" class="swipe-wrap">
           <!-- 左滑后露出的删除按钮（批量模式下隐藏） -->
-          <view wx:if="{{!batchMode}}" class="swipe-del" catchtap="onDeleteTap" data-index="{{index}}">删除</view>
+          <view wx:if="{{!batchMode && mode!='public'}}" class="swipe-del" catchtap="onDeleteTap" data-index="{{index}}">删除</view>
           <!-- 内容层：左滑跟手位移，展开态固定偏移；长按唤起批量管理 -->
           <view
             class="swipe-item {{batchMode?'batch-item':''}} {{selectedMap[item._id]?'batch-item-on':''}} {{index===swipeIdx?'swipe-open':''}} {{touchIdx===index?'swipe-no-anim':''}} {{item.invalid?'item-invalid':''}}"
@@ -414,6 +421,7 @@
             <view class="item-info">
               <view class="item-head">
                 <view class="title {{item.invalid?'title-invalid':''}}">{{item.name}}</view>
+                <view class="sample-badge" wx:if="{{item.isSample}}">示例</view>
                 <view class="recent-badge" wx:if="{{item.recentCatch}}">🎣 近期上鱼</view>
                 <view class="dist {{item.distNear?'dist-near':''}} {{item.distFar?'dist-far':''}}" wx:if="{{item.distance}}">{{item.distance}}</view>
               </view>
@@ -430,12 +438,12 @@
               <view class="record {{item.invalid?'record-invalid':''}}" wx:if="{{mode=='team' && item.creatorShort}}">录入人：{{item.creatorShort}}</view>
               <view class="record {{item.invalid?'record-invalid':''}}" wx:if="{{mode=='neverEmpty' && item.teamName}}">🏷 {{item.teamName}} · 录入人：{{item.creatorShort}}</view>
               <!-- 作废钓点：归档/删除快捷入口（批量模式隐藏） -->
-              <view wx:if="{{item.invalid && !batchMode}}" class="invalid-actions">
+              <view wx:if="{{item.invalid && !batchMode && mode!='public'}}" class="invalid-actions">
                 <view class="ia-btn" catchtap="onRestoreTap" data-index="{{index}}">↩️ 恢复</view>
                 <view class="ia-btn ia-del" catchtap="onDeleteTap" data-index="{{index}}">🗑 删除</view>
               </view>
               <!-- 正常钓点：归档快捷入口 -->
-              <view wx:if="{{!item.invalid && !batchMode}}" class="archive-entry" catchtap="onArchiveTap" data-index="{{index}}" hover-class="map-btn-hover">归档</view>
+              <view wx:if="{{!item.invalid && !batchMode && mode!='public'}}" class="archive-entry" catchtap="onArchiveTap" data-index="{{index}}" hover-class="map-btn-hover">归档</view>
             </view>
             <view class="arrow">›</view>
           </view>

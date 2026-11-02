@@ -1,4 +1,5 @@
 const { call } = require('../../utils/api')
+const { requestSubscribe, isSubscribeReady } = require('../../utils/subscribe')
 
 const STATUS_STYLE = {
   planned: { text: '计划中', cls: 'status-planned' },
@@ -16,6 +17,10 @@ Page({
     isMember: false,
     isCreator: false,
     currentUserOpenid: '',
+    // 分享只读视图（非成员通过分享链接进入）
+    shareView: false,
+    canJoin: false,
+    remindReady: false, // 行程提醒订阅模板是否已配置（未配置时隐藏按钮）
     // 派生
     statusText: '',
     statusClass: '',
@@ -26,6 +31,9 @@ Page({
 
   onLoad(options) {
     this.tripId = options.tripId || options.id || ''
+    // 分享落地标记：非成员携带 share=1 可只读查看
+    this.share = options.share === '1' || options.share === 1
+    this.setData({ remindReady: isSubscribeReady('tripStart') })
     if (this.tripId) {
       this.fetchDetail()
       call('getOpenId').then(openid => {
@@ -42,16 +50,26 @@ Page({
     this.setData({ loading: true })
     call('tripService', {
       action: 'getTripDetail',
-      data: { tripId: this.tripId }
+      data: { tripId: this.tripId, share: this.share ? 1 : 0 }
     }).then(res => {
-      const trip = res.trip || res.data || res || null
-      if (!trip) {
+      const raw = res.trip || res.data || res || null
+      if (!raw) {
         wx.showToast({ title: '行程不存在', icon: 'none' })
         setTimeout(() => wx.navigateBack(), 1000)
         return
       }
+      // 字段归一化：服务端字段 tripName/tripDate/tripTime/note → 页面展示 name/date/time/remark
+      const trip = {
+        ...raw,
+        name: raw.name || raw.tripName || '',
+        date: raw.date || raw.tripDate || '',
+        time: raw.time || raw.tripTime || '',
+        remark: raw.remark || raw.note || '',
+        // 天气预览是顶层返回字段，挂到 trip 上供 WXML 使用
+        weatherPreview: res.weatherPreview || raw.weatherPreview || raw.weather || null
+      }
       const statusInfo = STATUS_STYLE[trip.status] || STATUS_STYLE.planned
-      const memberList = (trip.members || []).map(m => ({
+      const memberList = (res.members || trip.members || []).map(m => ({
         _id: m._id || m.openid || m.id,
         openid: m.openid || '',
         nickName: m.nickName || m.name || '未命名',
@@ -61,14 +79,17 @@ Page({
         // WXML 不支持 .slice() 等方法调用，首字母在 JS 里预计算
         _initial: (m.nickName || m.name || 'U').toString().trim().charAt(0) || 'U'
       }))
-      const pointList = (trip.points || trip.pointIds || []).map((p, i) => ({
+      // 钓点列表：服务端 loadPoints 返回 [{id,name,lat,lng}]
+      const pointList = (res.points || trip.points || []).map((p, i) => ({
         _id: p._id || p.id || p.pointId || (typeof p === 'string' ? p : ''),
         name: p.name || p.pointName || (typeof p === 'string' ? '' : ''),
-        latitude: p.latitude || (typeof p === 'object' ? p.lat : 0) || 0,
-        longitude: p.longitude || (typeof p === 'object' ? p.lng : 0) || 0,
+        latitude: p.latitude || p.lat || 0,
+        longitude: p.longitude || p.lng || 0,
         feeType: p.feeType || '',
         key: i
       }))
+      const shareView = !!res.shareView
+      const canJoin = !!res.canJoin
       this.setData({
         trip,
         loading: false,
@@ -76,6 +97,8 @@ Page({
         statusClass: statusInfo.cls,
         memberList,
         pointList,
+        shareView,
+        canJoin,
         creatorName: trip.creatorName || trip.ownerName || (trip.creatorOpenid ? trip.creatorOpenid.slice(-6) : '')
       })
       // 算 isMember / isCreator（等 openid 回来后更新）
@@ -116,6 +139,14 @@ Page({
       name: name || '钓点',
       scale: 14
     })
+  },
+
+  // 行程开始提醒（订阅消息，模板未配置时安全降级提示）
+  async onRemindMe() {
+    const ok = await requestSubscribe('tripStart', this.tripId)
+    if (ok) {
+      wx.showToast({ title: '已订阅行程提醒', icon: 'success' })
+    }
   },
 
   // 加入行程（非成员）
@@ -163,9 +194,8 @@ Page({
     })
   },
 
-  // 编辑行程（创建者）
+  // 编辑行程（创建者）：带 edit=1 标识，createTrip 提交时走 updateTrip
   onEditTrip() {
-    // 跳转到 createTrip，带编辑参数（此处简化为重新创建，实际可扩展 editTrip 接口）
     const trip = this.data.trip
     if (!trip) return
     const pointIds = this.data.pointList.map(p => p._id).join(',')
@@ -174,6 +204,7 @@ Page({
       `name=${encodeURIComponent(trip.name || '')}`,
       `date=${trip.date || ''}`,
       `time=${trip.time || ''}`,
+      trip.remark ? `note=${encodeURIComponent(trip.remark)}` : '',
       pointIds ? `pointIds=${pointIds}` : ''
     ].filter(Boolean).join('&')
     wx.navigateTo({ url: `/pages/createTrip/createTrip?edit=1&${qs}` })
@@ -203,12 +234,12 @@ Page({
     })
   },
 
-  // 分享
+  // 分享（带 share=1，非成员可只读打开）
   onShareAppMessage() {
     const trip = this.data.trip || {}
     return {
       title: `${trip.name || '钓鱼行程'} - 一起出发吧！`,
-      path: `/pages/tripDetail/tripDetail?tripId=${this.tripId}`
+      path: `/pages/tripDetail/tripDetail?tripId=${this.tripId}&share=1`
     }
   },
 

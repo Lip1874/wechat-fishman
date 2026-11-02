@@ -21,6 +21,7 @@ Page({
     mode:'private',     // private=私有 / team=团队
     teamId:"",
     teamName:"",        // 团队名称（团队模式下展示）
+    isPublic:false,     // 私有模式下可勾选「公开到发现」，进入公共钓点池
     waterTypeArr:[],
     waterTypeIdx:-1,
     fishArr:[],
@@ -85,13 +86,13 @@ Page({
   // ===== 离线草稿：离开自动保存 / 进入自动恢复 / 提交成功清除 =====
   // 判断当前表单是否有可保存内容（无内容不落草稿，避免产生空草稿）
   buildDraft(){
-    const { form, tempImages, fishSelected, feeTypeIdx, waterTypeIdx, fishTimeIdx, waterLevelIdx, windWaveIdx, mode, teamId } = this.data;
+    const { form, tempImages, fishSelected, feeTypeIdx, waterTypeIdx, fishTimeIdx, waterLevelIdx, windWaveIdx, mode, teamId, isPublic } = this.data;
     const f = form;
     const hasContent = !!(f.name || f.fishStr || f.depth || f.bait || f.park || f.remark ||
       f.waterType || f.fishTime || f.waterLevel || f.windWave || f.longitude ||
       (tempImages && tempImages.length));
     if(!hasContent) return null;
-    return { form, tempImages, fishSelected, feeTypeIdx, waterTypeIdx, fishTimeIdx, waterLevelIdx, windWaveIdx, mode, teamId };
+    return { form, tempImages, fishSelected, feeTypeIdx, waterTypeIdx, fishTimeIdx, waterLevelIdx, windWaveIdx, mode, teamId, isPublic };
   },
   saveDraftNow(){
     // 已提交成功：不落草稿并清理历史草稿
@@ -116,7 +117,8 @@ Page({
       waterTypeIdx: typeof draft.waterTypeIdx === 'number' ? draft.waterTypeIdx : -1,
       fishTimeIdx: typeof draft.fishTimeIdx === 'number' ? draft.fishTimeIdx : -1,
       waterLevelIdx: typeof draft.waterLevelIdx === 'number' ? draft.waterLevelIdx : -1,
-      windWaveIdx: typeof draft.windWaveIdx === 'number' ? draft.windWaveIdx : -1
+      windWaveIdx: typeof draft.windWaveIdx === 'number' ? draft.windWaveIdx : -1,
+      isPublic: !!draft.isPublic
     });
     this.syncFishOptions();
   },
@@ -427,6 +429,10 @@ Page({
     }
     return uploadUrls;
   },
+  // 「公开到发现」开关（仅私有模式展示）
+  onPublicToggle(e){
+    this.setData({ isPublic: !!e.detail.value });
+  },
   //提交表单（新增钓点走云函数，云函数校验私有本人/团队成员）
   async submit(){
     // 未登录（未完善资料）不允许创建钓点
@@ -476,6 +482,8 @@ Page({
         images:imgIds
       };
       if(weather) payload.weather = weather;
+      // 私有模式下勾选「公开到发现」：提交 visibility=public 进入公共钓点池（团队钓点不支持公开）
+      if(this.data.mode === 'private' && this.data.isPublic) payload.visibility = 'public';
       await call('dianpointService',{
         action:'save',
         id:'',
@@ -486,7 +494,8 @@ Page({
       wx.hideLoading();
       this._submitted = true;
       clearDraft('addPoint');
-      wx.showToast({title:"新增成功"});
+      const isPublicSubmit = this.data.mode === 'private' && this.data.isPublic;
+      wx.showToast({title: isPublicSubmit ? "已公开到发现" : "新增成功"});
       setTimeout(()=>wx.navigateBack(),1200);
     }catch(err){
       wx.hideLoading();

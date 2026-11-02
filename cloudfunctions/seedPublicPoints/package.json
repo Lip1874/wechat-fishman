@@ -1,0 +1,9 @@
+{
+  "name": "seedPublicPoints",
+  "version": "1.0.0",
+  "description": "公开钓点池示例数据导入（仅示例数据，幂等）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

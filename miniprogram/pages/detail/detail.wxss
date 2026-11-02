@@ -872,3 +872,87 @@ page {
   color: #faad14;
   flex-shrink: 0;
 }
+
+/* 最近渔获与鱼种统计 */
+.catch-summary {
+  font-size: 24rpx;
+  color: #666;
+  margin-bottom: 16rpx;
+}
+.catch-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-top: 2rpx solid #f2f3f5;
+}
+.catch-item:first-of-type {
+  border-top: none;
+}
+.catch-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.catch-fish {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #222;
+}
+.catch-sub {
+  font-size: 22rpx;
+  color: #8a8f99;
+  margin-top: 4rpx;
+}
+.catch-tag {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 18rpx;
+  margin-left: 16rpx;
+}
+.catch-tag-release {
+  color: #0a7a46;
+  background: rgba(10, 122, 70, 0.1);
+}
+.catch-tag-keep {
+  color: #b06a30;
+  background: rgba(176, 106, 48, 0.1);
+}
+.catch-empty {
+  font-size: 26rpx;
+  color: #666;
+  text-align: center;
+  padding: 20rpx 0 8rpx;
+}
+.catch-empty-sub {
+  font-size: 22rpx;
+  color: #8a8f99;
+  text-align: center;
+  padding-bottom: 12rpx;
+}
+.catch-add {
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: rgba(22, 119, 255, 0.08);
+  border-radius: 40rpx;
+  padding: 16rpx 0;
+}
+.catch-btn {
+  flex: 1;
+  height: 92rpx;
+  line-height: 92rpx;
+  background: #fff;
+  color: #1677ff;
+  border: 2rpx solid #1677ff;
+  border-radius: 48rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.catch-btn::after {
+  border: none;
+}

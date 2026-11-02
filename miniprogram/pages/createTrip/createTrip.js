@@ -63,10 +63,17 @@ Page({
       'form.date': today,
       'form.time': getNowTime()
     })
+    // 编辑模式：从行程详情「编辑」进入，提交时走 updateTrip
+    if (options.edit === '1' && options.id) {
+      this.isEdit = true
+      this.editId = options.id
+      wx.setNavigationBarTitle({ title: '编辑行程' })
+    }
     // 从 AI 建议 / 地图页跳转时的预填
     if (options.name) this.setData({ 'form.name': decodeURIComponent(options.name) })
     if (options.date) this.setData({ 'form.date': options.date })
     if (options.time) this.setData({ 'form.time': options.time })
+    if (options.note) this.setData({ 'form.remark': decodeURIComponent(options.note) })
     if (options.pointIds) {
       const ids = options.pointIds.split(',').filter(Boolean)
       if (ids.length) {
@@ -294,6 +301,33 @@ Page({
     }
     const pointIds = this.data.selectedPoints.map(p => p._id)
     this.setData({ submitting: true })
+
+    // 编辑模式：更新已有行程
+    if (this.isEdit && this.editId) {
+      wx.showLoading({ title: '保存中', mask: true })
+      call('tripService', {
+        action: 'updateTrip',
+        data: {
+          tripId: this.editId,
+          tripName: name.trim(),
+          tripDate: date,
+          tripTime: time,
+          note: remark.trim(),
+          pointIds
+        }
+      }).then(() => {
+        wx.hideLoading()
+        this.setData({ submitting: false })
+        wx.showToast({ title: '已保存', icon: 'success' })
+        setTimeout(() => wx.navigateBack(), 800)
+      }).catch(err => {
+        wx.hideLoading()
+        this.setData({ submitting: false })
+        wx.showToast({ title: err.message || '保存失败', icon: 'none' })
+      })
+      return
+    }
+
     wx.showLoading({ title: '创建中', mask: true })
     call('tripService', {
       action: 'createTrip',
