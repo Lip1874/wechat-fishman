@@ -1,7 +1,33 @@
 {
   "envId": "lip-d1gnihlmk7f339105",
   "functionRoot": "./cloudfunctions",
-  "functions": [],
+  "functions": [
+    {
+      "name": "aiAnalysisService",
+      "timeout": 20,
+      "envVariables": {
+        "LLM_API_URL": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+        "LLM_MODEL": "glm-5.3-flash",
+        "LLM_REASONING_EFFORT": "low"
+      }
+    },
+    {
+      "name": "dianpointService",
+      "timeout": 10
+    },
+    {
+      "name": "teamService",
+      "timeout": 10
+    },
+    {
+      "name": "fishLogService",
+      "timeout": 10
+    },
+    {
+      "name": "userService",
+      "timeout": 10
+    }
+  ],
   "ai": {
     "defaultAgent": "{{env.AI_DEFAULT_AGENT}}",
     "agents": {

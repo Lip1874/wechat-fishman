@@ -14,11 +14,11 @@
     </view>
   </view>
 
-  <!-- 空状态 -->
+  <!-- 空状态：按真实原因显示（未部署 / 未配置 / 配额用尽 / 模型异常） -->
   <view class="empty-box" wx:elif="{{empty}}">
     <view class="empty-emoji">🤖</view>
-    <view class="empty-title">AI 分析暂不可用</view>
-    <view class="empty-sub">请稍后再试</view>
+    <view class="empty-title">{{emptyTitle}}</view>
+    <view class="empty-sub">{{emptySub}}</view>
   </view>
 
   <block wx:else>

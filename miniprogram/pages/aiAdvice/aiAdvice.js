@@ -89,15 +89,17 @@ Page({
       return Promise.resolve()
     }
     this.setData({ loading: true })
+    // 云函数直接读 event.location / event.date，不能再包一层 data
     return call('aiAnalysisService', {
       action: 'getFishAdvice',
-      data: {
-        location: { latitude, longitude },
-        date: dates[dateIdx]
-      }
+      location: { latitude, longitude },
+      date: dates[dateIdx]
     }).then(res => {
-      const advice = res.advice || res.data || res || null
-      if (!advice) {
+      // 云函数返回扁平结构 {code:0, advice:"文本", targetFish, ...}，
+      // res.advice 是字符串而非对象；这里必须取响应体本身，否则字段全部取不到
+      const raw = res || {}
+      const advice = (raw.data && typeof raw.data === 'object') ? raw.data : raw
+      if (!advice || typeof advice !== 'object') {
         this.setData({ loading: false, empty: true })
         return
       }
@@ -122,10 +124,10 @@ Page({
         loading: false,
         empty: false,
         emoji: advice.emoji || advice.icon || '🎣',
-        recommendation: advice.summary || advice.recommendation || advice.text || advice.content || '',
+        recommendation: advice.advice || advice.summary || advice.recommendation || advice.text || advice.content || '',
         targetFish,
         recommendedPoints,
-        baitAdvice: advice.bait || advice.baitAdvice || advice.baits || '',
+        baitAdvice: advice.baitSuggestion || advice.bait || advice.baitAdvice || advice.baits || '',
         notes,
         confidence: Math.min(100, Math.max(0, Number(advice.confidence || 0)))
       })

@@ -8,7 +8,9 @@
 //   LLM_API_KEY   = LLM 平台 API Key（必填）
 //   LLM_API_URL   = LLM API Base URL（可选，默认 https://api.deepseek.com/v1/chat/completions）
 //   LLM_MODEL     = 模型名（可选，默认 deepseek-chat）
-//   LLM_TIMEOUT   = 请求超时 ms（可选，默认 15000）
+//   LLM_FALLBACK_MODEL = 备用模型名（可选，默认 glm-4-flash，仅智谱域名下生效）
+//   LLM_REASONING_EFFORT = 智谱思考强度 low|high|max（可选，默认 low；智谱 GLM-4.5+ 必填项替代 thinking）
+//   LLM_TIMEOUT   = 请求超时 ms（可选，默认 20000）
 // ============================================================
 const https = require('https')
 const zlib = require('zlib')
@@ -24,7 +26,10 @@ const COLL_USAGE = 'ai_usage_log'
 const LLM_API_KEY = (process.env.LLM_API_KEY || '').trim()
 const LLM_API_URL = (process.env.LLM_API_URL || 'https://api.deepseek.com/v1/chat/completions').trim()
 const LLM_MODEL = (process.env.LLM_MODEL || 'deepseek-chat').trim()
-const LLM_TIMEOUT = parseInt(process.env.LLM_TIMEOUT, 10) || 15000
+const LLM_FALLBACK_MODEL = (process.env.LLM_FALLBACK_MODEL || 'glm-4-flash').trim()
+const LLM_REASONING_EFFORT = (process.env.LLM_REASONING_EFFORT || 'low').trim()
+// glm-5.3-flash 输出约 30 tokens/s，一篇 300 字建议需 11s，超时需留够余量
+const LLM_TIMEOUT = parseInt(process.env.LLM_TIMEOUT, 10) || 20000
 
 // 统一成功/失败响应
 function ok(data = {}) { return { code: 0, ...data } }
@@ -89,10 +94,15 @@ function requestJson(url, options = {}, postBody = null) {
         if (res.statusCode !== 200) {
           let parsed = null
           try { parsed = JSON.parse(body) } catch (e) { /* ignore */ }
-          const extra = parsed && (parsed.message || parsed.error && parsed.error.message)
-            ? String(parsed.message || parsed.error.message).slice(0, 300)
-            : ''
-          reject(new Error(`LLM HTTP ${res.statusCode}${extra ? '：' + extra : ''}`))
+          // 智谱错误体：{"error":{"code":"1210","message":"..."}}，带上 code 便于日志定位与限流重试判断
+          let extra = ''
+          const e = parsed && parsed.error
+          if (e && typeof e === 'object') {
+            extra = (e.code ? '[' + e.code + '] ' : '') + String(e.message || '')
+          } else if (parsed && parsed.message) {
+            extra = String(parsed.message)
+          }
+          reject(new Error(`LLM HTTP ${res.statusCode}${extra ? '：' + extra.slice(0, 300) : ''}`))
           return
         }
         try { resolve(JSON.parse(body)) }
@@ -107,24 +117,65 @@ function requestJson(url, options = {}, postBody = null) {
   })
 }
 
-// 调用 LLM chat completion
-async function callLLM(messages, opts = {}) {
-  if (!LLM_API_KEY) {
-    throw new Error('未配置 LLM_API_KEY 环境变量')
+// 是否智谱（GLM）接口：模块内其它厂商配置不受影响
+function isZhipuUrl(url) {
+  try {
+    return /bigmodel\.cn$/i.test(new URL(url).hostname)
+  } catch (e) {
+    return false
   }
-  const body = JSON.stringify({
-    model: LLM_MODEL,
+}
+
+// 是否值得用备用模型重试一次：429 限流（智谱 1305/1302）、超时、空内容
+function isRetryableLLMError(err) {
+  const msg = String((err && err.message) || '')
+  return /LLM 请求超时|LLM 返回内容为空|LLM HTTP 429|1305|1302/.test(msg)
+}
+
+// 单次调用（指定模型）
+async function callLLMOnce(messages, opts, model, zhipu) {
+  const payload = {
+    model,
     messages,
     temperature: opts.temperature != null ? opts.temperature : 0.7,
     max_tokens: opts.maxTokens || 800,
     response_format: opts.responseFormat || undefined
-  })
+  }
+  // 智谱 GLM-4.5+ 默认开启思考，reasoning_tokens 会吃满 max_tokens 导致 content 为空。
+  // 注意：不能传 thinking:{type:'disabled'}——GLM-5.x 为「始终思考」模型，会直接返回
+  // 400/1210「该模型始终思考，不支持关闭思考」；只能用 reasoning_effort 控制强度。
+  if (zhipu) payload.reasoning_effort = LLM_REASONING_EFFORT
+
   const res = await requestJson(LLM_API_URL, {
-    headers: { Authorization: `Bearer ${LLM_API_KEY}` }
-  }, body)
+    headers: { Authorization: `Bearer ${LLM_API_KEY}` },
+    timeout: opts.timeout
+  }, JSON.stringify(payload))
   const content = (res && res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || ''
-  const usage = res && res.usage ? res.usage : null
-  return { content: String(content), usage }
+  if (!content) throw new Error('LLM 返回内容为空')
+  return { content: String(content), usage: (res && res.usage) || null, model_used: model }
+}
+
+// 调用 LLM chat completion（智谱下主模型失败时自动回退备用模型一次）
+async function callLLM(messages, opts = {}) {
+  if (!LLM_API_KEY) {
+    throw new Error('未配置 LLM_API_KEY 环境变量')
+  }
+  const zhipu = isZhipuUrl(LLM_API_URL)
+  const canFallback = zhipu && LLM_FALLBACK_MODEL && LLM_FALLBACK_MODEL !== LLM_MODEL
+  // 首次尝试不再压短超时：长建议类请求约需 11-13s，压到 8s 必然失败。
+  // 回退尝试使用更短超时，保证云函数总时长（60s）不会被两次慢请求耗尽。
+  const firstOpts = Object.assign({}, opts, { timeout: Math.min(opts.timeout || LLM_TIMEOUT, LLM_TIMEOUT) })
+  const retryOpts = Object.assign({}, opts, { timeout: Math.min(LLM_TIMEOUT, 10000) })
+
+  try {
+    return await callLLMOnce(messages, firstOpts, LLM_MODEL, zhipu)
+  } catch (err) {
+    if (!canFallback || !isRetryableLLMError(err)) throw err
+    console.warn('[aiAnalysisService] 主模型 ' + LLM_MODEL + ' 失败，回退到 ' + LLM_FALLBACK_MODEL + '：' + (err.message || err))
+    const retried = await callLLMOnce(messages, retryOpts, LLM_FALLBACK_MODEL, zhipu)
+    retried.fallback = true
+    return retried
+  }
 }
 
 // 尝试从 AI 返回中解析 JSON，失败返回 null
@@ -208,11 +259,16 @@ async function fetchWeather(lat, lng) {
 exports.main = async (event) => {
   const OPENID = cloud.getWXContext().OPENID
   const action = event.action
+  // 兼容两种入参形态：{ action, ...字段 } 与 { action, data: { ...字段 } }
+  // 小程序端部分页面走 { action, data }，不解包会导致 location/pointId 取不到
+  const params = event.data && typeof event.data === 'object'
+    ? Object.assign({}, event, event.data)
+    : event
   try {
     switch (action) {
-      case 'quickAdvice':    return await quickAdvice(event, OPENID)
-      case 'getFishAdvice':  return await getFishAdvice(event, OPENID)
-      case 'getPointAnalysis': return await getPointAnalysis(event, OPENID)
+      case 'quickAdvice':    return await quickAdvice(params, OPENID)
+      case 'getFishAdvice':  return await getFishAdvice(params, OPENID)
+      case 'getPointAnalysis': return await getPointAnalysis(params, OPENID)
       default: return fail('未知 action: ' + action)
     }
   } catch (err) {
@@ -244,7 +300,8 @@ async function quickAdvice(event, openid) {
     { role: 'user', content: prompt }
   ]
 
-  const { content, usage } = await callLLM(messages, { temperature: 0.5, maxTokens: 200 })
+  // max_tokens 需给推理 token 留余量（始终思考模型会先消耗 reasoning 预算）
+  const { content, usage, model_used } = await callLLM(messages, { temperature: 0.5, maxTokens: 400 })
   const parsed = tryParseJSON(content)
   let oneLiner = '', emoji = ''
   if (parsed) {
@@ -260,10 +317,10 @@ async function quickAdvice(event, openid) {
   // 消费配额 + 记录 usage
   await Promise.all([
     consumeQuota(openid, 1),
-    logUsage(openid, 'quickAdvice', { location: loc, weather: weatherText }, { oneLiner, emoji }, usage, 0)
+    logUsage(openid, 'quickAdvice', { location: loc, weather: weatherText }, { oneLiner, emoji, model_used }, usage, 0)
   ])
 
-  return ok({ oneLiner, emoji })
+  return ok({ oneLiner, emoji, model_used: model_used })
 }
 
 // ============ Action 2: getFishAdvice ============
@@ -306,7 +363,7 @@ async function getFishAdvice(event, openid) {
     { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ]
-  const { content, usage } = await callLLM(messages, { temperature: 0.7, maxTokens: 800 })
+  const { content, usage, model_used } = await callLLM(messages, { temperature: 0.7, maxTokens: 1200 })
   const parsed = tryParseJSON(content)
 
   let result
@@ -339,6 +396,8 @@ async function getFishAdvice(event, openid) {
       confidence: 50
     }
   }
+
+  result.model_used = model_used
 
   await Promise.all([
     consumeQuota(openid, 2),
@@ -391,7 +450,7 @@ async function getPointAnalysis(event, openid) {
     { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ]
-  const { content, usage } = await callLLM(messages, { temperature: 0.6, maxTokens: 800 })
+  const { content, usage, model_used } = await callLLM(messages, { temperature: 0.6, maxTokens: 1200 })
   const parsed = tryParseJSON(content)
 
   let result
@@ -421,9 +480,11 @@ async function getPointAnalysis(event, openid) {
     }
   }
 
+  result.model_used = model_used
+
   await Promise.all([
     consumeQuota(openid, 2),
-    logUsage(openid, 'getPointAnalysis', { pointId, pointName: point.name }, result, usage, 0)
+    logUsage(openid, 'getPointAnalysis', { pointId, pointName: point.name, model_used }, result, usage, 0)
   ])
 
   return ok(result)
