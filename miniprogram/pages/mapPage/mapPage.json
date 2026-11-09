@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "附近钓点地图"
+  "navigationBarTitleText": "钓点地图",
+  "navigationStyle": "custom"
 }

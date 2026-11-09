@@ -45,6 +45,12 @@
         "selectedIconPath": "images/icons/business-active.png"
       },
       {
+        "pagePath": "pages/mapPage/mapPage",
+        "text": "地图",
+        "iconPath": "images/icons/map.png",
+        "selectedIconPath": "images/icons/map-active.png"
+      },
+      {
         "pagePath": "pages/my/my",
         "text": "我的",
         "iconPath": "images/icons/usercenter.png",

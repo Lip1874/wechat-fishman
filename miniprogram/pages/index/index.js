@@ -10,11 +10,12 @@ const FEE_CLASS_MAP = {
 const DEFAULT_WATER = ['江河','水库','河道','塘','湖泊','溪流']
 const DEFAULT_FISH = ['鲫鱼','鲤鱼','草鱼','青鱼','鲢鳙','黑鱼','翘嘴','马口','罗非','鲶鱼','黄颡鱼','白条','鳜鱼','其他']
 
-const { call, getOpenId } = require('../../utils/api')
+const { call, getOpenId, isLoggedIn } = require('../../utils/api')
 const { ensureLogin } = require('../../utils/login')
 const { weatherEmoji, warnLevelText } = require('../../utils/weather')
 const { reverseGeocode } = require('../../utils/geo')
 const { formatDistance } = require('../../utils/settings')
+const { getScope, setScope, sameScope, scopeLabel, scopeDetail, scopeTitle, scopeToMode } = require('../../utils/scope')
 
 // 天气缓存：相同经纬度 15 分钟内不重复请求和风接口（手动点刷新强制重新请求）
 const WEATHER_CACHE_KEY = 'weatherCache'
@@ -22,15 +23,31 @@ const WEATHER_CACHE_TTL = 15 * 60 * 1000
 
 // 筛选条件持久化 key（鱼种/河道类型/状态/收费类型，本地 storage）
 const FILTER_STORAGE_KEY = 'dp_index_filter_v1'
+// 手动选定位置持久化 key（用户主动「使用当前位置」时清除）
+const LOCATION_CHOICE_KEY = 'dp_index_location_choice_v1'
+
+// 完善资料引导：记录上次提示时间，7 天内不重复打扰
+const PROFILE_GUIDE_KEY = 'profile_guide_last_at'
+const PROFILE_GUIDE_INTERVAL = 7 * 24 * 60 * 60 * 1000
 
 Page({
   data: {
     userLat: 39.9042,
     userLng: 116.4074,
+    located: false,        // 当前生效基准是否有效（GPS 或手动地点）
+    sortHint: '未定位，按最近更新排序', // 列表排序说明（标题旁小字）
+    // ---- 位置入口：当前生效位置 / 手动切换 ----
+    locationMode: 'gps',   // gps=当前位置 manual=手动选定地点
+    locationManual: false, // 是否手动选定（true 时入口展示"手动"标记）
+    locationLabel: '当前位置', // 入口展示的位置名
+    gpsLocated: false,     // GPS 是否可用（不影响手动地点生效）
+    gpsLat: null,
+    gpsLng: null,
+    chooseLocationAvailable: true, // wx.chooseLocation 是否可用（用于回退提示）
+    locationPickerVisible: false,  // 位置选择弹层
+    locationFallbackVisible: false, // 地图选点不可用时：从已加载钓点选择
+    locationFallbackList: [],
     filteredList: [],      // 服务端筛选+分页后已加载的钓点列表
-    swipeIdx: -1,          // 左滑展开的列表项索引（-1=无）
-    swipeX: 0,             // 左滑跟手位移（rpx）
-    touchIdx: -1,          // 正在触摸滑动的列表项索引
     batchMode: false,      // 是否处于批量选择模式
     selectedIds: [],       // 批量模式下已选中的钓点ID
     selectedMap: {},       // 批量模式下已选中ID映射（id->true，驱动模板选中态）
@@ -68,20 +85,28 @@ Page({
     emptyNoMatch: false,   // 筛选/搜索无匹配
     emptyNoData: false,    // 暂无任何钓点
     // 模式与团队
-    mode: 'private',      // private=我的私有 / neverEmpty=永不空军（首页团队统一入口，聚合全部团队钓点）；team 仅供 addPoint/detail 编辑链路使用
-    teamId: '',           // 当前团队ID
+    mode: 'private',      // 由全局 scope 派生：private / neverEmpty / team / public（仅用于云函数取数）
+    teamId: '',           // 当前团队ID（scope.type=team 时有效）
     teamIds: [],          // 我加入的全部团队ID（永不空军分组聚合用）
     myTeams: [],          // 我的团队列表
     currentTitle: '我的私有钓点',
+    // ---- 全局范围（唯一真相 dp_scope_v1，首页与地图 tab 共用）----
+    scopeType: 'private', // private / teams / team / public
+    scopeTeamId: '',
+    scopeLabel: '我的私有钓点',
+    scopeDetail: '仅我录入',
+    scopeSub: '仅我录入',
+    scopeOptions: [],     // 范围选择弹层选项
+    scopeSheetVisible: false,
     emptyNoTeam: false,   // 永不空军分组：未加入任何团队时空状态
     // 首页当前位置实况天气
     weather: null,               // 天气数据（icon/text/temp/...）
     weatherAddr: '',             // 逆地址解析出的具体地址（如「北京市朝阳区太阳宫乡太阳宫中路」）
     weatherStatus: 'loading',    // loading=加载中 ok=正常 denied=定位被拒 error=接口异常
     weatherError: '',            // 接口异常时的具体原因（便于排查）
-    weatherCollapsed: false,     // 天气卡片折叠态（默认展开展示设备定位天气，支持一键收起）
+    weatherCollapsed: true,      // 天气卡片默认收起（点击展开查看详情），支持一键切换
     // ---- 视图模式：地图 / 列表（默认打开地图视图） ----
-    viewMode: 'map',             // 'map'=地图视图（默认首页） 'list'=列表视图
+    viewMode: 'list',            // 首页固定列表视图（地图已独立为底部 tab 页），保留字段供旧逻辑短路
     // ---- 地图视图数据 ----
     mapCenterLat: 39.9042,       // 地图中心（默认北京，定位成功后更新为当前位置）
     mapCenterLng: 116.4074,
@@ -99,7 +124,9 @@ Page({
     locating: false,              // 定位按钮 loading 态
     // ---- AI 快速建议（首页天气卡片下方）----
     quickAdvice: '',              // AI 返回的一句话建议
-    quickAdviceLoading: false
+    quickAdviceLoading: false,
+    // ---- 首次进入：完善头像昵称引导 ----
+    showProfileGuide: false
   },
 
   // 天气缓存：同经纬度 15 分钟内直接读缓存，不重复请求（含逆地址解析结果 addr）
@@ -130,11 +157,15 @@ Page({
     }
     // 通过团队邀请卡片进入：?joinTeam=团队ID
     if (options.joinTeam) this.pendingJoinTeam = options.joinTeam
-    // 直达永不空军分组（团队详情「永不空军」按钮 / 指定团队进入统一聚合，团队钓点都在此分组）
-    if (options.teamId || options.neverEmpty) this.pendingNeverEmpty = true
+    // 旧分享链接兼容：?teamId / ?neverEmpty 一次性写入全局 scope，之后不再反复覆盖用户选择
+    if (options.teamId) this.pendingScope = { type: 'team', teamId: String(options.teamId) }
+    else if (options.neverEmpty) this.pendingScope = { type: 'teams', teamId: '' }
     // 恢复上次保存的筛选条件（鱼种/河道类型/状态/收费）
     this.restoreFilters()
     this.refreshFilterTags()
+    // 恢复上次手动选定的位置（重进小程序继续生效；只有点「使用当前位置」才清除）
+    this.restoreLocationChoice()
+    this.setData({ chooseLocationAvailable: typeof wx.chooseLocation === 'function' })
     // 分页请求序号与并发标记：用于丢弃过期响应、防止重复请求
     this._listReqId = 0
     this._pendingList = 0
@@ -143,11 +174,18 @@ Page({
   // 每次页面显示时刷新（首次进入、从新增/编辑/详情/团队页返回都会重新拉取）
   async onShow() {
     this.initOptions()
+    // 每次显示先读取全局范围（地图 tab / 团队详情可能已改过），再由 loadMyTeams 统一刷新
+    this.applyScopeData(getScope())
+    // 手动选点生效时：getUserLocation 仅探测 GPS 可用性（用于「使用当前位置」选项），不覆盖基准
     this.getUserLocation()
+    if (this.data.locationMode === 'manual' && this.data.located && this.data.weatherTarget !== 'point') {
+      // 天气与逆地址跟随手动选点（命中 15 分钟缓存则不重复请求）
+      this.fetchWeather(this.data.userLat, this.data.userLng)
+      this.loadWeatherAddr(this.data.userLat, this.data.userLng)
+    }
     await this.migratePrivate()
     this.loadMyTeams()
-    this.loadGroupCounts()
-    this.checkLoginGuide()
+    this.checkProfileGuide()
     // 加载 AI 快速建议（静默失败，不阻塞主流程）
     // 配额保护：quickAdvice 会消耗 AI 配额，30 分钟内只拉一次，避免每次 onShow 扣费
     const nowTs = Date.now()
@@ -165,9 +203,10 @@ Page({
       this.setData({ quickAdviceLoading: false })
       return
     }
+    // 云函数直接读 event.location，不能再包一层 data
     call('aiAnalysisService', {
       action: 'quickAdvice',
-      data: { location: { latitude: userLat, longitude: userLng } }
+      location: { latitude: userLat, longitude: userLng }
     }).then(res => {
       // 后端返回 { code: 0, oneLiner, emoji }
       const text = (res && (res.oneLiner || res.text || res.summary || res.advice)) || ''
@@ -182,23 +221,54 @@ Page({
   // 游客模式引导：首页/地图页无需登录即可浏览全部钓点（微信审核要求）。
   // 此处仅静默预热 openid 缓存（loginService 自动建档 user），
   // 不弹任何授权窗，正式登录校验在【新增标点】【我的】等入口触发。
-  checkLoginGuide() {
-    ensureLogin().catch(() => {})
+  // 首次进入：引导完善头像昵称（团队里靠昵称互相辨认，钓点也要显示录入人）
+  // 仅首次 / 距上次「稍后再说」超过 7 天提示，避免每次 onShow 反复打断
+  checkProfileGuide() {
+    if (this.data.showProfileGuide) return
+    const app = getApp()
+    const cached = app && app.globalData && app.globalData.userProfile
+    if (cached && cached.nickName && String(cached.nickName).trim()) {
+      try { wx.removeStorageSync(PROFILE_GUIDE_KEY) } catch (e) { /* 忽略 */ }
+      return
+    }
+    let last = 0
+    try { last = wx.getStorageSync(PROFILE_GUIDE_KEY) || 0 } catch (e) { last = 0 }
+    if (last && Date.now() - last < PROFILE_GUIDE_INTERVAL) return
+    isLoggedIn().then(ok => {
+      if (ok || this.data.showProfileGuide) return
+      // 延迟弹出：等首屏列表/天气渲染完，避免抢动画和首次点击
+      setTimeout(() => {
+        if (!this.data.showProfileGuide) this.setData({ showProfileGuide: true })
+      }, 800)
+    }).catch(() => { /* 静默失败，不阻塞首页 */ })
+  },
+
+  // 去设置头像昵称
+  onGuideGo() {
+    this.markProfileGuideShown()
+    wx.navigateTo({ url: '/pages/profile/profile' })
+  },
+
+  // 稍后再说：7 天内不再提示
+  onGuideLater() {
+    this.markProfileGuideShown()
+  },
+
+  markProfileGuideShown() {
+    this.setData({ showProfileGuide: false })
+    try { wx.setStorageSync(PROFILE_GUIDE_KEY, Date.now()) } catch (e) { /* 忽略 */ }
   },
 
   // 旧 fishing_point 数据迁移到 dianpoints（私有，幂等，无数据时秒回）
   // 顺带执行 repairOpenid：修复历史缺失 _openid 的私有钓点（幂等）
+  // 迁移/修复完成后由 loadMyTeams 统一 reload，避免首页重复请求
   migratePrivate() {
     return call('dianpointService', { action: 'migratePrivate' })
       .then(() => call('dianpointService', { action: 'repairOpenid' }))
-      .then(() => {
-        // 迁移/修复完成后若当前处于私有模式，刷新一次列表
-        if (this.data.mode === 'private') this.reloadData()
-      })
       .catch(() => {})
   },
 
-  // 加载我的团队（创建的+加入的），并处理邀请/指定团队进入
+  // 加载我的团队（创建的+加入的），并处理邀请/旧链接兼容/失效团队范围回退
   async loadMyTeams() {
     try {
       const res = await call('teamService', { action: 'getMyTeams' })
@@ -210,18 +280,46 @@ Page({
       if (this.pendingJoinTeam) {
         const joinTeamId = this.pendingJoinTeam
         this.pendingJoinTeam = null
+        this.pendingScope = null
         this.joinTeamById(joinTeamId)
         return
       }
-      // 直达永不空军分组：聚合我加入的全部团队钓点（团队钓点自动同步到该分组）
-      if (this.pendingNeverEmpty) {
-        this.pendingNeverEmpty = null
-        this.setData({ mode: 'neverEmpty', teamId: '', currentTitle: '永不空军' })
+
+      // 旧链接 ?teamId / ?neverEmpty：只在此次进入时写入一次 scope
+      if (this.pendingScope) {
+        const requested = this.pendingScope
+        this.pendingScope = null
+        let next = requested
+        if (requested.type === 'team' && teamIds.indexOf(requested.teamId) === -1) {
+          next = teamIds.length ? { type: 'teams', teamId: '' } : { type: 'private', teamId: '' }
+        }
+        const applied = setScope(next)
+        this.applyScopeData(applied, myTeams)
+        this.reloadData()
+        return
       }
+
+      // 已保存的具体团队若已不在我的团队中（被移出/解散），回退到永不空军或私有
+      const stored = getScope()
+      if (stored.type === 'team' && teamIds.indexOf(stored.teamId) === -1) {
+        const next = teamIds.length ? { type: 'teams', teamId: '' } : { type: 'private', teamId: '' }
+        const applied = setScope(next)
+        this.applyScopeData(applied, myTeams)
+        this.reloadData()
+        return
+      }
+
       // 团队信息就绪后统一刷新：列表 + 地图标点 + 分组总数
+      this.applyScopeData(stored, myTeams)
       this.reloadData()
     } catch (err) {
       console.error('加载团队失败', err)
+      // 团队接口失败时仍按已保存的 scope 渲染，旧链接的一次性写入也尽量生效
+      if (this.pendingScope) {
+        const applied = setScope(this.pendingScope)
+        this.pendingScope = null
+        this.applyScopeData(applied)
+      }
       this.reloadData()
     }
   },
@@ -233,10 +331,10 @@ Page({
       .then(res => {
         wx.hideLoading()
         wx.showToast({ title: res.alreadyJoined ? '你已在团队中' : `已加入「${res.teamName}」` })
-        // 团队钓点统一聚合在「永不空军」分组展示（首页不再按团队分 tab）
-        this.setData({ mode: 'neverEmpty', teamId: '', currentTitle: '永不空军' })
+        // 加入后落到「永不空军 · 全部团队」，并由 loadMyTeams 统一刷新
+        const applied = setScope({ type: 'teams', teamId: '' })
+        this.applyScopeData(applied)
         this.loadMyTeams()
-        this.reloadData()
       })
       .catch(() => {
         wx.hideLoading()
@@ -244,25 +342,99 @@ Page({
       })
   },
 
-  // 切换为我的私有钓点
-  switchPrivate() {
-    if (this.data.mode === 'private') return
-    this.setData({ mode: 'private', teamId: '', currentTitle: '私有钓点' })
-    this.reloadData()
+  // ---- 全局范围：写入 + 回显 + 按需重载 ----
+  getCurrentScope() {
+    return this.data.scopeType === 'team'
+      ? { type: 'team', teamId: this.data.scopeTeamId }
+      : { type: this.data.scopeType, teamId: '' }
   },
 
-  // 永不空军：聚合我全部团队的钓点（团队钓点自动同步到该分组）
-  switchNeverEmpty() {
-    if (this.data.mode === 'neverEmpty') return
-    this.setData({ mode: 'neverEmpty', teamId: '', currentTitle: '永不空军' })
-    this.reloadData()
+  // 把 scope 派生为云函数 mode/teamId，并刷新胶囊文案（不触发请求）
+  applyScopeData(scope, myTeams) {
+    const mapped = scopeToMode(scope)
+    this.setData({
+      mode: mapped.mode,
+      teamId: mapped.teamId,
+      scopeType: scope.type,
+      scopeTeamId: scope.teamId || ''
+    })
+    this.refreshScopeView(myTeams)
   },
 
-  // 发现：公开钓点池（只读，所有人可见；有定位时按距离就近排序）
-  switchPublic() {
-    if (this.data.mode === 'public') return
-    this.setData({ mode: 'public', teamId: '', currentTitle: '发现 · 附近公共钓点' })
-    this.reloadData()
+  // 刷新范围胶囊/标题/副标题（数量取 groupCounts，团队项不带数字）
+  refreshScopeView(myTeams, counts) {
+    const scope = this.getCurrentScope()
+    const teams = myTeams || this.data.myTeams
+    const c = counts || this.data.groupCounts
+    let sub = scopeDetail(scope, teams)
+    if (scope.type !== 'team' && this._groupCountsLoaded) {
+      const key = scope.type === 'teams' ? 'neverEmpty' : scope.type
+      sub += ` · ${c[key] || 0} 个钓点`
+    }
+    this.setData({
+      scopeLabel: scopeLabel(scope, teams),
+      scopeDetail: scopeDetail(scope, teams),
+      scopeSub: sub,
+      currentTitle: scopeTitle(scope, teams)
+    })
+  },
+
+  // 切换范围：写唯一 storage，变了才重载；保留筛选与搜索，列表回顶部
+  applyScope(scope) {
+    const applied = setScope(scope)
+    const changed = !sameScope(applied, this.getCurrentScope())
+    this.applyScopeData(applied)
+    this.setData({ scopeSheetVisible: false })
+    if (changed) {
+      this.reloadData()
+      wx.pageScrollTo({ scrollTop: 0, duration: 0 })
+    }
+  },
+
+  // 打开范围选择弹层：多团队时才列出具体团队，单团队只留「全部团队」
+  openScopeSheet() {
+    const { myTeams, groupCounts } = this.data
+    const current = this.getCurrentScope()
+    const counts = this._groupCountsLoaded ? groupCounts : null
+    const options = [
+      {
+        key: 'private', type: 'private', teamId: '', title: '我的私有钓点',
+        countText: counts ? String(counts.private || 0) : '',
+        sub: '我录入、未归属团队的钓点'
+      },
+      {
+        key: 'teams', type: 'teams', teamId: '', title: '永不空军 · 全部团队',
+        countText: counts ? String(counts.neverEmpty || 0) : '',
+        sub: myTeams.length ? `聚合 ${myTeams.map(t => t.teamName || '团队').join('、')}` : '我加入的全部团队'
+      }
+    ]
+    if (myTeams.length > 1) {
+      myTeams.forEach(t => {
+        options.push({
+          key: `team:${t._id}`, type: 'team', teamId: t._id, subRow: true,
+          title: t.teamName || '团队钓点', countText: '',
+          sub: '团队 · 只看这个团队的钓点'
+        })
+      })
+    }
+    options.push({
+      key: 'public', type: 'public', teamId: '', title: '发现 · 公开钓点',
+      countText: counts ? String(counts.public || 0) : '',
+      sub: '附近 30km 内钓友共享的公开池'
+    })
+    options.forEach(o => { o.active = sameScope({ type: o.type, teamId: o.teamId }, current) })
+    this.setData({ scopeOptions: options, scopeSheetVisible: true })
+  },
+
+  closeScopeSheet() {
+    this.setData({ scopeSheetVisible: false })
+  },
+
+  onScopeOptionTap(e) {
+    const key = e.currentTarget.dataset.key
+    const option = this.data.scopeOptions.find(o => o.key === key)
+    if (!option) return
+    this.applyScope({ type: option.type, teamId: option.teamId || '' })
   },
 
   // 跳转团队管理页（tabBar 页面需用 switchTab）
@@ -305,25 +477,272 @@ Page({
   },
 
   // 获取当前定位（成功后同时刷新距离、地图中心与首页天气）
+  // 沿用既有 getLocation 授权流程：不额外弹窗，失败时静默回退（列表按最近更新排序）
   getUserLocation() {
     wx.getLocation({
       type: 'gcj02',
       success: (res) => {
-        this.setData({
-          userLat: res.latitude,
-          userLng: res.longitude,
-          mapCenterLat: res.latitude,
-          mapCenterLng: res.longitude
-        })
-        this.refreshDistances()
-        this.fetchWeather(res.latitude, res.longitude)
-        this.loadWeatherAddr(res.latitude, res.longitude)
+        const gpsLat = Number(res.latitude)
+        const gpsLng = Number(res.longitude)
+        this.setData({ gpsLocated: true, gpsLat, gpsLng })
+        // 手动选点期间：只记录 GPS 可用性，不覆盖手动基准
+        if (this.data.locationMode === 'manual') return
+        // GPS 基准且坐标未变：只同步坐标，避免每次 onShow 重复拉列表/天气
+        const same = this.data.located &&
+          Math.abs(this.data.userLat - gpsLat) < 1e-6 &&
+          Math.abs(this.data.userLng - gpsLng) < 1e-6
+        if (same) {
+          this.setData({ userLat: gpsLat, userLng: gpsLng })
+          return
+        }
+        this.applyLocationBase(gpsLat, gpsLng, { mode: 'gps', label: '当前位置', manual: false })
       },
       fail: () => {
-        wx.showToast({ title: '定位失败', icon: 'none' })
-        // 定位权限被拒绝/失败：天气卡片降级提示，地图、列表、新增钓点等业务完全不受影响
-        this.setData({ weatherStatus: 'denied' })
+        this.setData({ gpsLocated: false })
+        // 手动选点生效时，GPS 失败不影响当前基准/天气/排序
+        if (this.data.locationMode === 'manual') return
+        // 定位被拒绝/失败：不打断业务，列表回退「最近更新」排序，仅天气卡片降级提示
+        const wasLocated = this.data.located
+        this.setData({
+          located: false,
+          locationMode: 'gps',
+          locationManual: false,
+          locationLabel: '当前位置',
+          sortHint: '未定位，按最近更新排序',
+          weatherStatus: 'denied'
+        })
+        this.refreshDistances()
+        // 若之前已按距离排过序，重新拉取恢复「最近更新」排序
+        if (wasLocated) this.loadPoints(true)
       }
+    })
+  },
+
+  // ---- 位置入口：恢复 / 持久化 / 清除手动选点 ----
+  restoreLocationChoice() {
+    try {
+      const saved = wx.getStorageSync(LOCATION_CHOICE_KEY)
+      if (!saved) return false
+      const lat = Number(saved.latitude)
+      const lng = Number(saved.longitude)
+      if (!isFinite(lat) || !isFinite(lng)) return false
+      const label = saved.name || saved.address || '已选地点'
+      this.setData({
+        userLat: lat,
+        userLng: lng,
+        located: true,
+        locationMode: 'manual',
+        locationManual: true,
+        locationLabel: label,
+        sortHint: '已按所选位置由近到远',
+        mapCenterLat: lat,
+        mapCenterLng: lng,
+        weatherAddr: label
+      })
+      return true
+    } catch (e) {
+      return false
+    }
+  },
+
+  persistLocationChoice(loc) {
+    try {
+      wx.setStorageSync(LOCATION_CHOICE_KEY, {
+        name: loc.name || '',
+        address: loc.address || '',
+        latitude: Number(loc.latitude),
+        longitude: Number(loc.longitude),
+        time: Date.now()
+      })
+    } catch (e) { /* 忽略存储失败 */ }
+  },
+
+  clearLocationChoice() {
+    try { wx.removeStorageSync(LOCATION_CHOICE_KEY) } catch (e) { /* 忽略 */ }
+  },
+
+  // 统一应用位置基准：列表距离/排序、卡片距离、地图中心、天气、AI 建议一起切换
+  applyLocationBase(latitude, longitude, opts) {
+    const lat = Number(latitude)
+    const lng = Number(longitude)
+    if (!isFinite(lat) || !isFinite(lng)) return false
+    const manual = opts && opts.mode === 'manual'
+    const label = (opts && opts.label) || (manual ? '已选地点' : '当前位置')
+    // 旧基准下的距离先清空，避免新列表返回前短暂显示错误距离
+    const cleared = (this.data.filteredList || []).map(it => ({
+      ...it,
+      distanceKm: undefined,
+      distance: '',
+      distanceNum: Infinity,
+      distNear: false,
+      distFar: false
+    }))
+    this.setData({
+      userLat: lat,
+      userLng: lng,
+      located: true,
+      locationMode: manual ? 'manual' : 'gps',
+      locationManual: manual,
+      locationLabel: label,
+      sortHint: manual ? '已按所选位置由近到远' : '已按距离由近到远',
+      mapCenterLat: lat,
+      mapCenterLng: lng,
+      filteredList: cleared,
+      locationPickerVisible: false,
+      locationFallbackVisible: false,
+      weatherAddr: manual ? label : ''
+    })
+    this.refreshDistances()
+    this.loadPoints(true)
+    if (this.data.viewMode === 'map') this.loadMapPoints(true)
+    this.fetchWeather(lat, lng)
+    this.loadWeatherAddr(lat, lng)
+    if (opts && opts.reloadAdvice) {
+      this._lastQuickAdviceAt = Date.now()
+      this.loadQuickAdvice()
+    }
+    return true
+  },
+
+  // 手动选点生效：写入 storage + 全量联动
+  applyManualLocation(loc) {
+    const lat = Number(loc && loc.latitude)
+    const lng = Number(loc && loc.longitude)
+    if (!isFinite(lat) || !isFinite(lng)) return
+    this.persistLocationChoice(loc)
+    this.applyLocationBase(lat, lng, {
+      mode: 'manual',
+      label: loc.name || loc.address || '已选地点',
+      manual: true,
+      reloadAdvice: true
+    })
+  },
+
+  // ---- 位置入口交互 ----
+  openLocationPicker() {
+    this.setData({ locationPickerVisible: true, locationFallbackVisible: false })
+  },
+
+  closeLocationPicker() {
+    this.setData({ locationPickerVisible: false })
+  },
+
+  closeLocationFallback() {
+    this.setData({ locationFallbackVisible: false })
+  },
+
+  // 阻止点击弹层内容冒泡到遮罩
+  noop() {},
+
+  // 弹层「使用当前位置」：明确用户主动操作，成功后才清除手动选点
+  onUseCurrentLocation() {
+    this.closeLocationPicker()
+    const apply = (lat, lng) => {
+      this.clearLocationChoice()
+      this.setData({ gpsLocated: true, gpsLat: Number(lat), gpsLng: Number(lng) })
+      this.applyLocationBase(lat, lng, { mode: 'gps', label: '当前位置', manual: false, reloadAdvice: true })
+    }
+    if (this.data.gpsLocated && isFinite(Number(this.data.gpsLat)) && isFinite(Number(this.data.gpsLng))) {
+      apply(this.data.gpsLat, this.data.gpsLng)
+      return
+    }
+    wx.getLocation({
+      type: 'gcj02',
+      success: (res) => apply(res.latitude, res.longitude),
+      fail: () => {
+        this.setData({ gpsLocated: false })
+        // 不弹错误 toast；用说明弹窗告知「当前位置」暂不可用，手动选点仍可用
+        wx.showModal({
+          title: '当前位置不可用',
+          content: '定位权限未开启或定位失败。你仍可通过「选择其他地点」手动指定位置。',
+          showCancel: false,
+          confirmText: '知道了'
+        })
+      }
+    })
+  },
+
+  // 弹层「选择其他地点」：优先 wx.chooseLocation（地图点选 + 地名搜索）
+  onChooseOtherLocation() {
+    this.setData({ locationPickerVisible: false })
+    if (typeof wx.chooseLocation !== 'function') {
+      wx.showModal({
+        title: '地图选点不可用',
+        content: '当前微信版本不支持地图选点，可从已加载的钓点中选择位置。',
+        confirmText: '去选择',
+        cancelText: '取消',
+        success: (r) => { if (r.confirm) this.openLocationFallback() }
+      })
+      return
+    }
+    wx.chooseLocation({
+      success: (res) => {
+        // 部分版本用户取消也走 success 且无有效坐标：静默忽略，不提示
+        const lat = Number(res && res.latitude)
+        const lng = Number(res && res.longitude)
+        if (!isFinite(lat) || !isFinite(lng) || (!res.name && !res.address)) return
+        this.applyManualLocation({
+          name: res.name || res.address,
+          address: res.address || '',
+          latitude: lat,
+          longitude: lng
+        })
+      },
+      fail: (err) => {
+        const msg = (err && err.errMsg) || ''
+        // 用户取消：不弹任何 toast / 弹窗
+        if (/cancel/i.test(msg)) return
+        // 权限类失败：引导去设置，同时提供钓点回退
+        if (/auth|authorize|deny|permission/i.test(msg)) {
+          wx.showModal({
+            title: '无法打开地图选点',
+            content: '需要位置权限才能在地图选点。可前往设置开启，或从已加载的钓点中选择。',
+            confirmText: '去设置',
+            cancelText: '从钓点选',
+            success: (r) => {
+              if (r.confirm) wx.openSetting()
+              else this.openLocationFallback()
+            }
+          })
+          return
+        }
+        // 其他接口错误：给出可用回退，不让入口点了没反应
+        wx.showModal({
+          title: '地点选择失败',
+          content: '地图选点暂不可用，可从已加载的钓点中选择位置。',
+          confirmText: '去选择',
+          cancelText: '取消',
+          success: (r) => { if (r.confirm) this.openLocationFallback() }
+        })
+      }
+    })
+  },
+
+  // 地图选点不可用时的回退：从已加载的钓点中选择一个作为基准
+  openLocationFallback() {
+    const list = (this.data.filteredList || []).filter(p =>
+      isFinite(Number(p.latitude)) && isFinite(Number(p.longitude))
+    )
+    if (!list.length) {
+      wx.showToast({ title: '暂无可选钓点，请稍后重试', icon: 'none' })
+      return
+    }
+    this.setData({
+      locationPickerVisible: false,
+      locationFallbackVisible: true,
+      locationFallbackList: list.slice(0, 20)
+    })
+  },
+
+  onPickFallbackPoint(e) {
+    const idx = e.currentTarget.dataset.index
+    const p = this.data.locationFallbackList[idx]
+    if (!p) return
+    this.applyManualLocation({
+      name: p.name || '已选钓点',
+      address: p.address || '',
+      latitude: p.latitude,
+      longitude: p.longitude
     })
   },
 
@@ -380,10 +799,16 @@ Page({
       })
   },
 
-  // 手动刷新天气：天气跟随地图钓点时刷新该钓点天气；否则重新定位后强制刷新当前位置天气
+  // 手动刷新天气：天气跟随地图钓点时刷新该钓点天气；手动选点则刷新所选位置；
+  // 否则重新定位后强制刷新当前位置天气
   onRefreshWeather() {
     if (this.data.weatherTarget === 'point' && this.data.selectedMarker) {
       this.fetchPointWeather(this.data.selectedMarker)
+      return
+    }
+    if (this.data.locationMode === 'manual' && this.data.located) {
+      this.fetchWeather(this.data.userLat, this.data.userLng, true)
+      this.loadWeatherAddr(this.data.userLat, this.data.userLng, true)
       return
     }
     this.setData({ weatherStatus: 'loading', weatherError: '' })
@@ -492,15 +917,17 @@ Page({
     }
     if (mode === 'neverEmpty') payload.teamIds = teamIds
     else if (mode === 'public') {
-      // 发现分组：公开池只读；有定位时传坐标由服务端按距离过滤+就近排序
+      // 发现分组：公开池只读；有定位时服务端按距离过滤（30km）+ 就近排序
       payload.nearby = true
-      if (this.data.userLat && this.data.userLng) {
-        payload.latitude = this.data.userLat
-        payload.longitude = this.data.userLng
-        payload.radiusKm = 30
-      }
+      payload.radiusKm = 30
     }
     else payload.teamId = teamId
+    // 私有 / 永不空军 / 发现统一：拿到真实定位才传坐标，由云函数按距离升序排全量后再分页；
+    // 未定位时不传坐标，云函数回退 createTime 倒序（最近更新优先）
+    if (this.data.located && this.data.userLat && this.data.userLng) {
+      payload.latitude = this.data.userLat
+      payload.longitude = this.data.userLng
+    }
     call('dianpointService', payload)
       .then(res => {
         if (reqId !== this._listReqId) return // 已有更新的请求，丢弃本次过期结果
@@ -523,7 +950,7 @@ Page({
           emptyNoMatch: filteredList.length === 0 && !isHiddenEmpty && this.hasActiveFilter(),
           emptyNoData: filteredList.length === 0 && !isHiddenEmpty && !this.hasActiveFilter()
         })
-        // 距离仅做展示计算；分页后保持服务端 createTime 倒序，不再做客户端距离排序
+        // 距离展示复用服务端 distanceKm（与排序同一次计算）；未定位时不展示距离
         this.refreshDistances()
       })
       .catch(err => {
@@ -574,20 +1001,27 @@ Page({
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   },
 
-  // 计算当前列表项到我的距离（仅展示，不影响排序）
+  // 距离展示：优先用服务端 distanceKm（与排序同一次计算），未定位时不展示任何距离
   refreshDistances() {
-    const { userLat, userLng, filteredList } = this.data
-    if (!userLat || !filteredList.length) return
+    const { located, userLat, userLng, filteredList } = this.data
+    if (!filteredList.length) return
     const list = filteredList.map(item => {
       let distance = ''
       let distanceNum = Infinity
-      if (item.latitude) {
-        const d = this.calcDistance(userLat, userLng, item.latitude, item.longitude)
-        distanceNum = d
-        distance = formatDistance(d)
+      if (located) {
+        if (typeof item.distanceKm === 'number') {
+          // 排序用的就是服务端这个 distanceKm，展示同源，避免「显示近却排在后面」
+          distanceNum = item.distanceKm
+          distance = formatDistance(distanceNum)
+        } else if (item.latitude && item.longitude) {
+          // 兜底：服务端未返回距离（如历史缓存数据）时本地补算
+          distanceNum = this.calcDistance(userLat, userLng, Number(item.latitude), Number(item.longitude))
+          distance = formatDistance(distanceNum)
+        }
       }
+      const valid = isFinite(distanceNum)
       // 距离 ≤20km 高亮强调（近距离优先展示）；>50km 置灰弱化
-      return { ...item, distance, distanceNum, distNear: distanceNum <= 20, distFar: distanceNum > 50 }
+      return { ...item, distance, distanceNum, distNear: valid && distanceNum <= 20, distFar: valid && distanceNum > 50 }
     })
     this.setData({ filteredList: list })
   },
@@ -600,10 +1034,14 @@ Page({
     return !!(searchKeyword || (feeFilter && feeFilter !== '全部') || waterTypeValue || fishValue || (statusFilter && statusFilter !== '正常' && statusFilter !== '全部'))
   },
 
-  // 页面滚动到底部：加载下一页（仅列表视图生效；地图视图数据由视野驱动，不追加分页）
+  // 页面滚动到底部：加载下一页
   onReachBottom() {
-    if (this.data.viewMode !== 'list') return
     if (this.data.hasMore && !this.data.listLoading) this.loadPoints(false)
+  },
+
+  // 推荐区「更多钓点」：跳转底部「地图」tab 查看全部标点
+  onMorePoints() {
+    wx.switchTab({ url: '/pages/mapPage/mapPage' })
   },
 
   // 首页加载失败：点击重试
@@ -785,11 +1223,9 @@ Page({
     this.reloadData()
   },
 
-  // ---- 统一刷新入口：筛选/搜索/分组/增删改后同步刷新 列表 + 地图标点 + 分组总数 ----
+  // ---- 统一刷新入口：筛选/搜索/分组/增删改后同步刷新 列表 + 分组总数 ----
   reloadData() {
     this.loadPoints(true)
-    // 地图标点仅在地图视图时加载，避免列表视图下的无效请求
-    if (this.data.viewMode === 'map') this.loadMapPoints()
     this.loadGroupCounts()
   },
 
@@ -797,33 +1233,19 @@ Page({
   loadGroupCounts() {
     call('dianpointService', { action: 'groupCounts', status: this.data.statusFilter })
       .then(res => {
-        this.setData({
-          groupCounts: { private: res.privateCount || 0, neverEmpty: res.neverEmptyCount || 0, public: res.publicCount || 0 }
-        })
+        const counts = {
+          private: res.privateCount || 0,
+          neverEmpty: res.neverEmptyCount || 0,
+          public: res.publicCount || 0
+        }
+        this._groupCountsLoaded = true
+        this.setData({ groupCounts: counts })
+        this.refreshScopeView(null, counts)
       })
       .catch(() => { /* 计数失败不影响主流程 */ })
   },
 
-  // ---- 地图视图 ----
-  // 视图切换：地图 / 列表（默认地图视图；批量管理仅在列表视图可用，切换时退出批量模式）
-  onViewModeChange(e) {
-    const viewMode = e.currentTarget.dataset.mode
-    if (viewMode === this.data.viewMode) return
-    this.setData({
-      viewMode,
-      batchMode: false,
-      selectedIds: [],
-      selectedMap: {},
-      swipeIdx: -1,
-      swipeX: 0
-    })
-    if (viewMode === 'map') {
-      // 切换到地图视图：重新拉取标点（数据可能已在列表视图发生变化），并刷新视野钓点
-      this.loadMapPoints()
-      this.updateNearbyByRegion()
-    }
-  },
-
+  // ---- 地图标点（首页已移除地图视图，viewMode 恒为 list，以下逻辑仅作保留复用） ----
   // 加载当前分组全量钓点用于地图标点（all=true 一次取前100条；沿用当前筛选/搜索条件）
   // keepView=true 时不重置地图自适应视野（用于"回到当前位置"后保持以定位为中心）
   loadMapPoints(keepView) {
@@ -848,13 +1270,14 @@ Page({
     else if (mode === 'public') {
       // 地图视图「发现」分组：有定位时同样按距离过滤
       payload.nearby = true
-      if (this.data.userLat && this.data.userLng) {
-        payload.latitude = this.data.userLat
-        payload.longitude = this.data.userLng
-        payload.radiusKm = 30
-      }
+      payload.radiusKm = 30
     }
     else payload.teamId = teamId
+    // 地图标点同列表一致：定位成功才传坐标，服务端按距离排序并返回 distanceKm
+    if (this.data.located && this.data.userLat && this.data.userLng) {
+      payload.latitude = this.data.userLat
+      payload.longitude = this.data.userLng
+    }
     call('dianpointService', payload)
       .then(res => {
         const points = (res.list || []).map(item => this.normalizeItem(item))
@@ -924,7 +1347,7 @@ Page({
 
   // 按地图视野过滤钓点 -> 视野内简易列表（就近排序；≤20km 距离高亮；最多20条避免遮挡地图）
   updateNearbyByRegion(region) {
-    const { allPoints, userLat, userLng } = this.data
+    const { allPoints, userLat, userLng, located } = this.data
     if (!allPoints.length) {
       this.setData({ nearbyList: [] })
       return
@@ -952,19 +1375,25 @@ Page({
       .map(p => {
         let distance = ''
         let distanceNum = Infinity
-        if (userLat) {
-          distanceNum = this.calcDistance(userLat, userLng, p.latitude, p.longitude)
-          distance = formatDistance(distanceNum)
+        if (located) {
+          if (typeof p.distanceKm === 'number') {
+            distanceNum = p.distanceKm
+            distance = formatDistance(distanceNum)
+          } else if (p.latitude && p.longitude) {
+            distanceNum = this.calcDistance(userLat, userLng, Number(p.latitude), Number(p.longitude))
+            distance = formatDistance(distanceNum)
+          }
         }
+        const valid = isFinite(distanceNum)
         return {
           ...p,
           distance,
           distanceNum,
-          distNear: distanceNum <= 20,
-          distFar: distanceNum > 50
+          distNear: valid && distanceNum <= 20,
+          distFar: valid && distanceNum > 50
         }
       })
-      .sort((a, b) => a.distanceNum - b.distanceNum) // 就近优先
+      .sort((a, b) => a.distanceNum - b.distanceNum) // 就近优先（与服务端 distanceKm 同源）
       .slice(0, 20)
     this.setData({ nearbyList: list })
   },
@@ -976,9 +1405,14 @@ Page({
     if (!point) return
     let distance = ''
     let distanceNum = Infinity
-    if (this.data.userLat) {
-      distanceNum = this.calcDistance(this.data.userLat, this.data.userLng, point.latitude, point.longitude)
-      distance = formatDistance(distanceNum)
+    if (this.data.located) {
+      if (typeof point.distanceKm === 'number') {
+        distanceNum = point.distanceKm
+        distance = formatDistance(distanceNum)
+      } else if (point.latitude && point.longitude) {
+        distanceNum = this.calcDistance(this.data.userLat, this.data.userLng, Number(point.latitude), Number(point.longitude))
+        distance = formatDistance(distanceNum)
+      }
     }
     this.setData({
       selectedMarker: { ...point, distance, distanceNum },
@@ -1028,8 +1462,11 @@ Page({
   // 关闭地图钓点浮窗 + 天气恢复当前位置（共享逻辑）
   backToUserWeather() {
     this.setData({ selectedMarker: null, weatherTarget: '', weatherPointName: '' })
-    const { userLat, userLng } = this.data
-    if (userLat) this.fetchWeather(userLat, userLng)
+    const { userLat, userLng, located } = this.data
+    if (located && userLat && userLng) {
+      this.fetchWeather(userLat, userLng)
+      this.loadWeatherAddr(userLat, userLng)
+    }
   },
   // 浮窗关闭按钮
   onCloseMarkerPopup() {
@@ -1069,14 +1506,6 @@ Page({
     this.relocate()
   },
 
-  // 【附近钓点】高权重按钮：重新定位 + 自动刷新，优先展示周边钓点
-  // 地图视图：回到当前位置并展开视野内钓点（就近排序）
-  // 列表视图：自动切换地图视图，实现"优先展示周边钓点"
-  onNearbyRefresh() {
-    if (this.data.viewMode !== 'map') this.setData({ viewMode: 'map' })
-    this.relocate()
-  },
-
   // 重新定位：刷新距离/天气/地图中心/列表/地图标点，并展开视野钓点列表
   relocate() {
     if (this._locating) return
@@ -1086,20 +1515,16 @@ Page({
       type: 'gcj02',
       success: (res) => {
         this._locating = false
-        this.setData({
-          userLat: res.latitude,
-          userLng: res.longitude,
-          mapCenterLat: res.latitude,
-          mapCenterLng: res.longitude,
-          locating: false,
-          nearbyCollapsed: false
+        // 明确的「回到当前位置」动作：清除手动选点后再切回 GPS 基准
+        this.clearLocationChoice()
+        this.setData({ gpsLocated: true, gpsLat: res.latitude, gpsLng: res.longitude })
+        this.applyLocationBase(res.latitude, res.longitude, {
+          mode: 'gps',
+          label: '当前位置',
+          manual: false,
+          reloadAdvice: true
         })
-        this.refreshDistances()
-        this.loadPoints(true)
-        // keepView=true：保持以当前位置为中心，不重新自适应视野
-        this.loadMapPoints(true)
-        this.fetchWeather(res.latitude, res.longitude)
-        this.loadWeatherAddr(res.latitude, res.longitude)
+        this.setData({ locating: false, nearbyCollapsed: false })
       },
       fail: () => {
         this._locating = false
@@ -1122,17 +1547,10 @@ Page({
     })
   },
 
-  // 点击列表条目跳转详情（批量模式下切换选中；点击已展开删除项仅收起不跳转）
+  // 点击卡片进详情（批量模式下切换选中）
   goDetail(e) {
-    const idx = e.currentTarget.dataset.index
-    // 长按刚触发过批量模式的本次 tap 忽略，避免误取消选中
-    if (Date.now() - (this._longPressAt || 0) < 350) return
     if (this.data.batchMode) {
       this.onCheckTap(e)
-      return
-    }
-    if (this.data.swipeIdx === idx) {
-      this.setData({ swipeIdx: -1 })
       return
     }
     const id = e.currentTarget.dataset.id
@@ -1141,34 +1559,35 @@ Page({
     })
   },
 
+  // 长按卡片：进入多选模式并选中该钓点，之后走底部「删除(n)」的批量删除流程
+  // 已在多选模式时长按 = 切换该项选中状态
+  onCardLongPress(e) {
+    if (this.data.mode === 'public') return // 公开池只读
+    const id = e.currentTarget.dataset.id
+    if (!id) return
+    if (this.data.batchMode) {
+      this.onCheckTap(e)
+      return
+    }
+    const selectedMap = {}
+    selectedMap[id] = true
+    this.setData({
+      batchMode: true,
+      selectedIds: [id],
+      selectedMap
+    })
+    wx.showToast({ title: '已进入多选，点击底部删除', icon: 'none' })
+  },
+
   // ---- 批量选择/删除 ----
-  // 进入/退出批量选择模式
+  // 进入/退出批量选择模式（顶部「批量」按钮进入）
   toggleBatch() {
     const next = !this.data.batchMode
     this.setData({
       batchMode: next,
       selectedIds: [],
-      selectedMap: {},
-      swipeIdx: -1,
-      swipeX: 0
+      selectedMap: {}
     })
-  },
-  // 长按钓点条目：直接进入批量管理模式并选中当前项（轻震动反馈）
-  onItemLongPress(e) {
-    if (this.data.batchMode) return
-    if (this.data.mode === 'public') return // 公开池只读，不进入批量管理
-    this._longPressAt = Date.now()
-    const id = e.currentTarget.dataset.id
-    const selectedMap = {}
-    if (id) selectedMap[id] = true
-    this.setData({
-      batchMode: true,
-      selectedIds: id ? [id] : [],
-      selectedMap,
-      swipeIdx: -1,
-      swipeX: 0
-    })
-    try { wx.vibrateShort({ type: 'light' }) } catch (err) { /* 低版本基础库忽略 */ }
   },
   // 切换单个钓点的选中状态
   onCheckTap(e) {
@@ -1225,119 +1644,6 @@ Page({
           })
       }
     })
-  },
-
-  // ---- 左滑删除 ----
-  onSwipeStart(e) {
-    if (this.data.batchMode) return // 批量模式下禁用左滑
-    if (this.data.mode === 'public') return // 发现分组为只读公开池，禁止左滑删除
-    const idx = e.currentTarget.dataset.index
-    const t = e.touches[0]
-    this.touchStartX = t.clientX
-    this.touchStartY = t.clientY
-    this.touchItem = idx
-    this.horiz = null
-  },
-  onSwipeMove(e) {
-    if (this.touchItem === undefined || this.touchItem === null) return
-    const dx = e.touches[0].clientX - this.touchStartX
-    const dy = e.touches[0].clientY - this.touchStartY
-    if (this.horiz === null) {
-      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
-      this.horiz = Math.abs(dx) > Math.abs(dy)
-      if (!this.horiz) return // 纵向滑动交给页面滚动
-    }
-    if (!this.horiz) return
-    const px2rpx = 750 / this.windowWidth
-    let x = dx * px2rpx
-    if (this.touchItem === this.data.swipeIdx) x -= 160 // 已展开项的滑动起点
-    if (x > 0) x = 0
-    if (x < -170) x = -170
-    this.setData({ touchIdx: this.touchItem, swipeX: x })
-  },
-  onSwipeEnd() {
-    if (this.touchItem === undefined || this.touchItem === null) return
-    const idx = this.touchItem
-    const x = this.data.swipeX
-    this.touchItem = null
-    if (x < -80) {
-      this.setData({ swipeIdx: idx, swipeX: 0, touchIdx: -1 })   // 左滑超过阈值 -> 展开删除
-    } else {
-      this.setData({ swipeIdx: -1, swipeX: 0, touchIdx: -1 })    // 否则全部收起
-    }
-  },
-  // 点击删除按钮 -> 二次确认 -> 删除
-  onDeleteTap(e) {
-    if (this.data.mode === 'public') return // 公开池只读，不提供删除
-    const idx = e.currentTarget.dataset.index
-    const item = this.data.filteredList[idx]
-    if (!item) return
-    this.setData({ swipeIdx: -1, swipeX: 0 })
-    wx.showModal({
-      title: '删除钓点',
-      content: `确认删除「${item.name}」？删除后不可恢复`,
-      confirmText: '删除',
-      confirmColor: '#e64340',
-      success: (r) => {
-        if (!r.confirm) return
-        wx.showLoading({ title: '删除中' })
-        call('dianpointService', { action: 'remove', id: item._id })
-          .then(() => {
-            wx.hideLoading()
-            wx.showToast({ title: '已删除' })
-            this.reloadData()
-          })
-          .catch(err => {
-            wx.hideLoading()
-            wx.showToast({ title: err.message || '删除失败', icon: 'none' })
-          })
-      }
-    })
-  },
-
-  // 归档快捷操作：标记钓点为作废（二次确认）
-  onArchiveTap(e) {
-    const idx = e.currentTarget.dataset.index
-    if (this.data.mode === 'public') return // 公开池只读，不可归档
-    const item = this.data.filteredList[idx]
-    if (!item) return
-    wx.showModal({
-      title: '归档钓点',
-      content: `确认将「${item.name}」归档（标记为作废）？作废钓点默认不在列表展示`,
-      confirmText: '归档',
-      confirmColor: '#d48806',
-      success: (r) => {
-        if (!r.confirm) return
-        wx.showLoading({ title: '处理中' })
-        call('dianpointService', { action: 'updateStatus', id: item._id, status: '作废' })
-          .then(() => {
-            wx.hideLoading()
-            wx.showToast({ title: '已归档' })
-            this.reloadData()
-          })
-          .catch(err => {
-            wx.hideLoading()
-            wx.showToast({ title: err.message || '操作失败', icon: 'none' })
-          })
-      }
-    })
-  },
-  // 恢复快捷操作：作废 -> 正常
-  onRestoreTap(e) {
-    const idx = e.currentTarget.dataset.index
-    const item = this.data.filteredList[idx]
-    if (!item) return
-    wx.showLoading({ title: '处理中' })
-    call('dianpointService', { action: 'updateStatus', id: item._id, status: '正常' })
-      .then(() => {
-        wx.hideLoading()
-        wx.showToast({ title: '已恢复' })
-        this.reloadData()
-      })
-      .catch(err => {
-        wx.hideLoading()
-        wx.showToast({ title: err.message || '操作失败', icon: 'none' })
-      })
   },
 
   // 跳转添加钓点页面（跟随当前模式/团队）

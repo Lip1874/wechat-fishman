@@ -1,22 +1,70 @@
 <view class="page">
+  <!-- 顶部浮层：只读回显当前范围（切换入口仅在首页） -->
+  <view class="top-bar">
+    <view class="top-inner">
+      <view class="scope-echo" bindtap="goHomeScope" hover-class="scope-echo-hover">
+        <view class="scope-echo-main">
+          <view class="scope-echo-k">当前范围</view>
+          <view class="scope-echo-v">{{scopeLabel}}</view>
+        </view>
+        <view class="scope-echo-go">去首页切换 ›</view>
+      </view>
+    </view>
+    <view class="title-row">
+      <view class="title-text">{{currentTitle}}</view>
+      <view class="title-sub">共 {{allPoints.length}} 个标点</view>
+    </view>
+  </view>
+
+  <!-- 地图 -->
   <map
     id="nearMap"
     class="map"
-    latitude="{{centerLat}}"
-    longitude="{{centerLng}}"
-    scale="12"
-    markers="{{markers}}"
-    include-points="{{includePoints}}"
+    latitude="{{mapCenterLat}}"
+    longitude="{{mapCenterLng}}"
+    scale="{{mapScale}}"
+    markers="{{mapMarkers}}"
+    include-points="{{mapIncludePoints}}"
     show-location
-    bindmarkertap="markertap"
+    bindmarkertap="onMarkertap"
+    bindlabeltap="onMarkertap"
   ></map>
 
-  <!-- 底部信息条 -->
-  <view class="footer">
-    <view class="footer-info">
-      <view class="footer-title">{{title}}</view>
-      <view class="footer-sub">共 {{markers.length}} 个标点，点击标记查看详情</view>
+  <!-- 右下角「回到我的位置」：与主流地图一致，浮窗展开时自动上移避让 -->
+  <view
+    class="locate-fab {{selectedMarker ? 'locate-fab-up' : ''}} {{locating ? 'locate-fab-loading' : ''}}"
+    bindtap="onLocateTap"
+    hover-class="locate-fab-hover"
+  >
+    <text class="lf-icon">🎯</text>
+    <text class="lf-text">我的位置</text>
+  </view>
+
+  <!-- 加载中遮罩 -->
+  <view class="map-loading" wx:if="{{mapLoading}}"><text>正在加载标点...</text></view>
+
+  <!-- 选中钓点浮窗：基本信息 + 详情/导航 -->
+  <view class="marker-popup" wx:if="{{selectedMarker}}">
+    <view class="mp-head">
+      <view class="mp-title {{selectedMarker.invalid?'title-invalid':''}}">{{selectedMarker.name}}</view>
+      <view class="mp-close" catchtap="onCloseMarkerPopup">✕</view>
     </view>
-    <button class="footer-btn" bindtap="back" hover-class="footer-btn-hover">返回列表</button>
+    <view class="mp-addr" wx:if="{{selectedMarker.address}}">📍 {{selectedMarker.address}}</view>
+    <view class="mp-meta">
+      <view class="tag {{selectedMarker.feeClass}}">{{selectedMarker.feeType}}</view>
+      <view class="tag tag-gray" wx:if="{{selectedMarker.waterType}}">{{selectedMarker.waterType}}</view>
+      <view class="tag tag-gray" wx:if="{{selectedMarker.depth}}">水深 {{selectedMarker.depth}}m</view>
+      <view class="tag tag-invalid" wx:if="{{selectedMarker.invalid}}">已归档</view>
+    </view>
+    <view class="mp-fish" wx:if="{{selectedMarker.fish && selectedMarker.fish.length}}">
+      <view class="fish-chip" wx:for="{{selectedMarker.fish}}" wx:key="*this">{{item}}</view>
+    </view>
+    <view class="mp-foot">
+      <view class="mp-dist" wx:if="{{selectedMarker.distance}}">距我 {{selectedMarker.distance}}</view>
+      <view class="mp-actions">
+        <view class="mp-btn mp-btn-ghost" catchtap="goMarkerDetail" hover-class="mp-btn-hover">详情</view>
+        <view class="mp-btn mp-btn-primary" catchtap="onNavigate" hover-class="mp-btn-hover">开始导航</view>
+      </view>
+    </view>
   </view>
 </view>
