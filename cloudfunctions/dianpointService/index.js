@@ -5,9 +5,71 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
 
+// ---- 云存储图片链接转换 ----
+// 钓点图片入库的是 cloud:// fileID，云存储默认「仅创建者可读」，
+// 队友/其他成员直接渲染 fileID 会加载失败（看不到图片）。
+// 云函数持有管理员权限，这里统一换取临时 HTTPS 链接返回给前端。
+const TEMP_URL_TTL = 90 * 60 * 1000 // 临时链接默认 2 小时，缓存 90 分钟留安全余量
+const tempUrlCache = new Map()
+
+async function resolveTempUrls(fileIds) {
+  const map = new Map()
+  const need = []
+  const now = Date.now()
+  ;(fileIds || []).forEach(id => {
+    if (typeof id !== 'string' || id.indexOf('cloud://') !== 0) return
+    const hit = tempUrlCache.get(id)
+    if (hit && hit.expireAt > now) {
+      map.set(id, hit.url)
+      return
+    }
+    if (need.indexOf(id) < 0) need.push(id)
+  })
+  // getTempFileURL 单次最多 50 个 fileID，分批请求
+  for (let i = 0; i < need.length; i += 50) {
+    const batch = need.slice(i, i + 50)
+    try {
+      const res = await cloud.getTempFileURL({ fileList: batch })
+      ;(res.fileList || []).forEach(item => {
+        if (item && item.tempFileURL) {
+          tempUrlCache.set(item.fileID, { url: item.tempFileURL, expireAt: now + TEMP_URL_TTL })
+          map.set(item.fileID, item.tempFileURL)
+        }
+      })
+    } catch (err) {
+      console.warn('getTempFileURL error', err)
+    }
+  }
+  return map
+}
+
+// 把钓点数组里的 images 换成可直接渲染的临时链接；firstOnly=true 时只转首图（列表封面用）
+async function withImageUrls(points, firstOnly) {
+  const arr = Array.isArray(points) ? points : []
+  if (!arr.length) return arr
+  const picked = []
+  arr.forEach(p => {
+    const imgs = Array.isArray(p.images) ? p.images : []
+    ;(firstOnly ? imgs.slice(0, 1) : imgs).forEach(f => picked.push(f))
+  })
+  if (!picked.length) return arr
+  const map = await resolveTempUrls(picked)
+  return arr.map(p => {
+    const imgs = Array.isArray(p.images) ? p.images : []
+    if (!imgs.length) return p
+    return {
+      ...p,
+      images: imgs.map((f, idx) => (firstOnly && idx > 0 ? f : (map.get(f) || f)))
+    }
+  })
+}
+
 // ---- 列表查询（分页/筛选/搜索）相关常量与工具 ----
 const PAGE_SIZE_MAX = 100
 const STATUS_FILTER_OPTIONS = ['全部', '正常', '作废']
+// 距离排序一次最多读取的候选数：现有 latitude/longitude 为普通数字字段且未建地理索引，
+// 无法用 $geoNear，只能内存排序；单次 get 上限 1000 条，循环取完并设上限兜底。
+const DISTANCE_CANDIDATE_MAX = 2000
 
 // 转义正则特殊字符，防止用户输入的关键词破坏正则匹配（如 ".", "*", "(" 等）
 function escapeRegExp(str) {
@@ -27,6 +89,15 @@ function buildStatusConds(status) {
 const STATUS_OPTIONS = ['正常', '作废']
 const WATER_LEVEL_OPTIONS = ['平水', '涨水', '落水']
 const WIND_WAVE_OPTIONS = ['无风浪', '微风浪', '中风浪', '大风浪']
+// 选点回填的地点名/详细地址：超长时入库前截断（不拒绝保存，避免用户因选点地址过长而卡住）
+const PLACE_NAME_MAX = 60
+const ADDRESS_MAX = 120
+
+// 清洗位置文案：非字符串按空处理，去首尾空格后按上限截断
+function cleanPlaceText(value, max) {
+  if (typeof value !== 'string') return ''
+  return value.trim().slice(0, max)
+}
 // 可见范围：private=仅本人 / team=团队内 / public=公开到「发现」
 // 历史数据没有 visibility 字段：teamId 非空视为 team，否则视为 private，保证旧查询行为不变
 const VISIBILITY_OPTIONS = ['private', 'team', 'public']
@@ -37,6 +108,15 @@ function normalizeVisibility(doc) {
   return doc.teamId ? 'team' : 'private'
 }
 
+// 放流条数：releasedCount 为准（支持部分放流）；缺省回退 isReleased 全放/全不放
+function releasedCountOf(r) {
+  const total = (r.count && r.count > 0) ? r.count : 0
+  if (typeof r.releasedCount === 'number' && !isNaN(r.releasedCount)) {
+    return Math.max(0, Math.min(total, Math.round(r.releasedCount)))
+  }
+  return r.isReleased ? total : 0
+}
+
 // 计算两点间球面距离（km），公开池「附近」排序用
 function distanceKm(lat1, lng1, lat2, lng2) {
   const R = 6371
@@ -45,6 +125,32 @@ function distanceKm(lat1, lng1, lat2, lng2) {
   const dLng = rad(lng2 - lng1)
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+// 创建时间戳（兼容 Date / ISO 字符串 / serverDate），缺失按 0 处理
+function createTimeTs(doc) {
+  if (!doc || !doc.createTime) return 0
+  const t = new Date(doc.createTime).getTime()
+  return isFinite(t) ? t : 0
+}
+
+// 创建时间倒序（距离相同或缺少坐标时保持「最近更新优先」）
+function compareCreateTimeDesc(a, b) {
+  return createTimeTs(b) - createTimeTs(a)
+}
+
+// 分页取全量候选：单次 get 上限 1000 条，循环取到 max 条或数据取尽为止
+async function fetchAllCandidates(query, max) {
+  const out = []
+  const ordered = query.orderBy('createTime', 'desc')
+  while (out.length < max) {
+    const size = Math.min(1000, max - out.length)
+    const res = await ordered.skip(out.length).limit(size).get()
+    const data = res.data || []
+    out.push(...data)
+    if (data.length < size) break
+  }
+  return out
 }
 
 // 天气快照白名单：新增钓点时随记录保存，只存关键字段，避免把 getWeather 整包数据写入
@@ -165,8 +271,6 @@ async function list(openid, event) {
   const mode = event.mode || 'private'
   let baseWhere
   let teamNameMap = null
-  // 公开池「附近」查询参数（仅 mode=public 生效）
-  let nearby = null
   if (mode === 'team') {
     const teamId = event.teamId
     if (!teamId) return { code: 1, msg: '缺少团队ID' }
@@ -191,14 +295,6 @@ async function list(openid, event) {
   } else if (mode === 'public') {
     // 公开钓点池：只读，所有用户均可查看；旧数据无 visibility 字段，不会进入该池
     baseWhere = { visibility: 'public' }
-    if (event.nearby) {
-      const lat = parseFloat(event.latitude)
-      const lng = parseFloat(event.longitude)
-      if (!isNaN(lat) && !isNaN(lng)) {
-        const radiusKm = Math.min(Math.max(parseFloat(event.radiusKm) || 30, 1), 100)
-        nearby = { lat, lng, radiusKm }
-      }
-    }
   } else {
     baseWhere = { _openid: openid, teamId: '' }
   }
@@ -236,76 +332,91 @@ async function list(openid, event) {
   const where = conds.length === 1 ? conds[0] : _.and(conds)
   const query = db.collection('dianpoints').where(where)
 
-  // 公开池「附近」查询：公开池规模较小，先取候选再按球面距离过滤/排序，最后手动分页。
-  // 这样不依赖经纬度字段的存储类型（历史数据可能是字符串），也不会因包围盒误差漏点。
-  if (nearby) {
-    const candidates = await query.orderBy('createTime', 'desc').limit(200).get()
-    const withDist = (candidates.data || [])
-      .map(p => {
-        const plat = Number(p.latitude)
-        const plng = Number(p.longitude)
-        if (!isFinite(plat) || !isFinite(plng)) return null
-        const d = distanceKm(nearby.lat, nearby.lng, plat, plng)
-        if (d > nearby.radiusKm) return null
-        p.distanceKm = Math.round(d * 10) / 10
-        return p
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.distanceKm - b.distanceKm)
+  // 分页参数（三个分组统一）
+  const pageSize = Math.min(Math.max(parseInt(event.pageSize) || 10, 1), PAGE_SIZE_MAX)
+  const page = Math.max(parseInt(event.page) || 1, 1)
 
-    const pageSize = Math.min(Math.max(parseInt(event.pageSize) || 10, 1), PAGE_SIZE_MAX)
-    const page = Math.max(parseInt(event.page) || 1, 1)
-    const list = event.all
-      ? withDist.slice(0, PAGE_SIZE_MAX)
-      : withDist.slice((page - 1) * pageSize, page * pageSize)
-    await attachCreatorNames(list)
-    await markRecentCatch(list)
-    // 公开池脱敏：不向任何前端暴露创建者 openid
-    list.forEach(p => { delete p._openid; delete p.createOpenid })
-    return {
-      code: 0,
-      list,
-      total: withDist.length,
-      page,
-      pageSize,
-      hasMore: event.all ? false : page * pageSize < withDist.length,
-      hiddenInvalidCount: 0
-    }
-  }
+  // 距离排序：私有 / 永不空军 / 发现三个分组都生效。
+  // 前端传了有效经纬度 -> 取全量候选后按球面距离升序，再对有序数组分页，
+  // 保证整份列表（含翻页）始终近到远；未传经纬度 -> 保持原有 createTime 倒序。
+  const lat = parseFloat(event.latitude)
+  const lng = parseFloat(event.longitude)
+  const hasLocation = isFinite(lat) && isFinite(lng)
+  // 公开池保留原有「附近」半径过滤（默认 30km）；私有 / 永不空军不裁剪
+  const radiusKm = (mode === 'public' && event.nearby)
+    ? Math.min(Math.max(parseFloat(event.radiusKm) || 30, 1), 100)
+    : null
 
-  // 2. 匹配总数（供前端"共 X 个"与空状态判断）
+  // 匹配总数（供前端"共 X 个"与空状态判断）
   const totalRes = await query.count()
-  const total = totalRes.total || 0
+  const dbTotal = totalRes.total || 0
 
-  // 3. 被"正常"状态隐藏的作废钓点数（默认过滤下用于首页"已隐藏 X 个"提示）
+  // 被"正常"状态隐藏的作废钓点数（默认过滤下用于首页"已隐藏 X 个"提示）
+  // 公开池维持原有行为：不展示隐藏计数
   let hiddenInvalidCount = 0
-  if (status === '正常') {
+  if (status === '正常' && mode !== 'public') {
     const noStatusConds = conds.filter(c => c !== statusConds)
     const noStatusWhere = noStatusConds.length === 1 ? noStatusConds[0] : _.and(noStatusConds)
     const allRes = await db.collection('dianpoints').where(noStatusWhere).count()
-    hiddenInvalidCount = Math.max(0, (allRes.total || 0) - total)
+    hiddenInvalidCount = Math.max(0, (allRes.total || 0) - dbTotal)
   }
 
-  // 4. 分页查询（地图页 all=true：一次取前100条，不分页）
-  const pageSize = Math.min(Math.max(parseInt(event.pageSize) || 10, 1), PAGE_SIZE_MAX)
-  const page = Math.max(parseInt(event.page) || 1, 1)
-  const res = event.all
-    ? await query.orderBy('createTime', 'desc').limit(PAGE_SIZE_MAX).get()
-    : await query
-        .orderBy('createTime', 'desc')
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
-        .get()
+  let res
+  let total = dbTotal
+  let distanceSorted = false
+  if (hasLocation) {
+    // 现有 latitude/longitude 是普通数字字段、未建 2dsphere 地理索引，且不是 GeoJSON 结构，
+    // 无法使用 $geoNear，因此由云函数取全量候选做内存排序。
+    // 排序与页面展示共用同一个 distanceKm 值（保留 2 位，前端格式化到 1 位）。
+    const candidates = await fetchAllCandidates(query, DISTANCE_CANDIDATE_MAX)
+    const withDist = []
+    const withoutGeo = []
+    candidates.forEach(p => {
+      const plat = Number(p.latitude)
+      const plng = Number(p.longitude)
+      if (!isFinite(plat) || !isFinite(plng)) {
+        // 公开池「附近」需要按半径过滤，无坐标无法判定是否在范围内，保持原有剔除行为；
+        // 私有 / 永不空军不裁剪，缺坐标的历史数据追加到末尾，避免数据消失
+        if (radiusKm == null) withoutGeo.push(p)
+        return
+      }
+      const d = distanceKm(lat, lng, plat, plng)
+      if (radiusKm != null && d > radiusKm) return
+      p.distanceKm = Math.round(d * 100) / 100
+      p._sortDistance = d
+      withDist.push(p)
+    })
+    // 距离升序；距离相同按最近更新倒序；再按 _id 保证跨页稳定
+    withDist.sort((a, b) => (a._sortDistance - b._sortDistance) ||
+      compareCreateTimeDesc(a, b) ||
+      String(a._id).localeCompare(String(b._id)))
+    withDist.forEach(p => { delete p._sortDistance })
+    // 缺少坐标的历史数据不丢弃，按创建时间倒序追加到末尾
+    withoutGeo.sort(compareCreateTimeDesc)
+    const ordered = withDist.concat(withoutGeo)
+    total = ordered.length
+    distanceSorted = true
+    res = {
+      data: event.all ? ordered.slice(0, PAGE_SIZE_MAX) : ordered.slice((page - 1) * pageSize, page * pageSize)
+    }
+  } else {
+    // 未定位回退：保持原有按创建时间倒序（最近更新优先）
+    res = event.all
+      ? await query.orderBy('createTime', 'desc').limit(PAGE_SIZE_MAX).get()
+      : await query
+          .orderBy('createTime', 'desc')
+          .skip((page - 1) * pageSize)
+          .limit(pageSize)
+          .get()
+  }
 
   // 团队模式/团队聚合模式补充团队名（永不空军分组用于展示钓点来源）
   if (teamNameMap) {
     res.data.forEach(p => { p.teamName = teamNameMap[p.teamId] || '' })
   }
-  // 补全录入人昵称（历史数据可能未记录 creatorName）
-  attachCreatorNames(res.data)
-  // 公开池：等待昵称补全后再脱敏，避免 creatorName 缺失时前端展示兜底失效
+  // 补全录入人昵称（历史数据可能未记录 creatorName）；公开池补全后再脱敏
+  await attachCreatorNames(res.data)
   if (mode === 'public') {
-    await attachCreatorNames(res.data)
     res.data.forEach(p => { delete p._openid; delete p.createOpenid })
   }
 
@@ -327,14 +438,17 @@ async function list(openid, event) {
   } catch (err) {
     console.error('query recentCatch error', err)
   }
+  // 列表只用首图做封面，其余保持 fileID，避免一次转换过多文件拖慢响应
+  const listData = await withImageUrls(res.data, true)
   return {
     code: 0,
-    list: res.data,
+    list: listData,
     total,
     page,
     pageSize,
     hasMore: event.all ? false : page * pageSize < total,
-    hiddenInvalidCount
+    hiddenInvalidCount,
+    distanceSorted
   }
 }
 
@@ -405,17 +519,19 @@ async function get(openid, event) {
     delete p._openid
     delete p.createOpenid
   }
-  return {
-    code: 0,
-    point: {
-      ...p,
-      canEdit,
-      visibility,
-      isPublic,
-      teamId: p.teamId || '',
-      teamName
-    }
-  }
+  // 详情页需要全部图片：统一换成临时 HTTPS 链接，团队成员/公开池访客都能看到。
+  // 同时回传原始 fileID（imageFileIds），避免前端编辑保存时把临时链接当成新图片重新上传
+  const rawImages = Array.isArray(p.images) ? p.images.slice() : []
+  const [pointWithImages] = await withImageUrls([{
+    ...p,
+    canEdit,
+    visibility,
+    isPublic,
+    teamId: p.teamId || '',
+    teamName
+  }], false)
+  pointWithImages.imageFileIds = rawImages
+  return { code: 0, point: pointWithImages }
 }
 
 // 钓点渔获统计：最近渔获 + 鱼种统计（详情页展示）
@@ -471,7 +587,7 @@ async function catchStats(openid, event) {
   records.forEach(r => {
     const c = (r.count && r.count > 0) ? r.count : 1
     totalCount += c
-    if (r.isReleased) releaseCount += c
+    releaseCount += releasedCountOf(r)
     const name = String(r.fishName || '未知鱼种')
     speciesMap[name] = (speciesMap[name] || 0) + c
   })
@@ -496,15 +612,28 @@ async function catchStats(openid, event) {
     }
   }
 
-  const recent = records.slice(0, 10).map(r => ({
-    _id: r._id,
-    fishName: r.fishName || '',
-    count: (r.count && r.count > 0) ? r.count : 1,
-    lengthCm: typeof r.lengthCm === 'number' ? r.lengthCm : null,
-    isReleased: !!r.isReleased,
-    caughtAtMs: r.caughtAt ? new Date(r.caughtAt).getTime() : null,
-    anglerName: anglerMap[r._openid] || ''
-  }))
+  // 最近 3 条：详情页逐条展示 + 弹层详情；只返回展示必需字段，照片截断为前 3 张
+  const recent = records.slice(0, 3).map(r => {
+    const count = (r.count && r.count > 0) ? r.count : 1
+    return {
+      _id: r._id,
+      fishName: r.fishName || '',
+      count,
+      lengthCm: typeof r.lengthCm === 'number' ? r.lengthCm : null,
+      bait: r.bait || '',
+      isReleased: !!r.isReleased,
+      releasedCount: releasedCountOf(r),
+      remark: r.remark || '',
+      photos: Array.isArray(r.photos)
+        ? r.photos.filter(v => typeof v === 'string' && v.trim()).slice(0, 3)
+        : [],
+      caughtAtMs: r.caughtAt ? new Date(r.caughtAt).getTime() : null,
+      createTimeMs: r.createTime ? new Date(r.createTime).getTime() : null,
+      anglerName: anglerMap[r._openid] || '',
+      // 归属标记：前端据此决定是否渲染编辑/删除（服务端写操作仍会二次校验）
+      isMine: r._openid === openid
+    }
+  })
 
   return {
     code: 0,
@@ -540,6 +669,9 @@ async function save(openid, event) {
   if (data.windWave && WIND_WAVE_OPTIONS.indexOf(data.windWave) < 0) return { code: 1, msg: '风浪参数不合法' }
   if (data.fishCaught !== undefined && !Array.isArray(data.fishCaught)) return { code: 1, msg: '钓获鱼种参数不合法' }
   if (data.visibility !== undefined && VISIBILITY_OPTIONS.indexOf(data.visibility) < 0) return { code: 1, msg: '可见范围参数不合法' }
+  // 地点名/详细地址：只接受字符串；超长截断（见 cleanPlaceText），保证老数据不传时也写空串
+  if (data.placeName !== undefined && typeof data.placeName !== 'string') return { code: 1, msg: '地点名参数不合法' }
+  if (data.address !== undefined && typeof data.address !== 'string') return { code: 1, msg: '地址参数不合法' }
 
   let targetTeamId = ''
   if (mode === 'team') {
@@ -572,6 +704,9 @@ async function save(openid, event) {
     remark: data.remark || '',
     longitude: data.longitude,
     latitude: data.latitude,
+    // 选点回填的位置文案：地点名（60 字）+ 详细地址（120 字），超长截断
+    placeName: cleanPlaceText(data.placeName, PLACE_NAME_MAX),
+    address: cleanPlaceText(data.address, ADDRESS_MAX),
     images: Array.isArray(data.images) ? data.images : [],
     teamId: targetTeamId,
     visibility: targetVisibility,
@@ -594,6 +729,9 @@ async function save(openid, event) {
       if (oldPoint._openid !== openid) return { code: 3, msg: '无权限编辑该钓点' }
     }
     payload.teamId = oldPoint.teamId || '' // 归属不可通过编辑改变
+    // 老客户端未携带位置文案时保留原值，避免编辑其他字段把已存的地点名/地址清空
+    if (data.placeName === undefined) payload.placeName = oldPoint.placeName || ''
+    if (data.address === undefined) payload.address = oldPoint.address || ''
     // 编辑时保留原可见范围；仅在明确传入合法值时更新（团队点强制 team）
     if (oldPoint.teamId) payload.visibility = 'team'
     else if (VISIBILITY_OPTIONS.indexOf(data.visibility) > -1) payload.visibility = data.visibility
