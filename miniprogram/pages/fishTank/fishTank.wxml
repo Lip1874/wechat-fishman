@@ -1,0 +1,61 @@
+<view class="page">
+  <!-- 鱼缸区域：全部画面在一张 2D canvas 上程序化绘制 -->
+  <view class="tank-wrap">
+    <canvas type="2d" id="tank" class="tank" bindtouchstart="onCanvasTouch"></canvas>
+  </view>
+
+  <!-- 底部信息坞：空缸引导 / 鱼信息卡 / 默认提示 -->
+  <view class="dock" style="height: {{dockH}}px;">
+    <!-- 空缸 -->
+    <view class="dock-empty" wx:if="{{isEmpty}}">
+      <view class="de-main">
+        <view class="de-title">鱼缸还是空的</view>
+        <view class="de-sub">记录渔获时选择「带走」，鱼就会游进这里；放流的不入缸。</view>
+      </view>
+      <view class="de-btn" hover-class="de-btn-hover" bindtap="goAddCatch">去记录渔获</view>
+    </view>
+
+    <!-- 鱼信息卡 -->
+    <view class="dock-card" wx:elif="{{cardShow}}">
+      <view class="dc-head">
+        <view class="dc-thumb-wrap">
+          <image
+            wx:if="{{card.imageOk && card.imageUrl}}"
+            class="dc-thumb"
+            src="{{card.imageUrl}}"
+            mode="aspectFit"
+            binderror="onCardImgError"
+          ></image>
+          <view wx:else class="dc-thumb-dot" style="background: {{card.color}};"></view>
+        </view>
+        <view class="dc-title-wrap">
+          <view class="dc-name">{{card.fishName}}</view>
+          <view class="dc-sub">{{card.n > 1 ? '同钓点同鱼种 · 折叠 ×' + card.n : '这条鱼已在缸里'}}</view>
+        </view>
+        <view class="dc-close" hover-class="dc-close-hover" catchtap="onCardClose">×</view>
+      </view>
+      <view class="dc-rows">
+        <view class="dc-row">
+          <text class="dc-k">来源钓点</text>
+          <text class="dc-v">{{card.pointName}}</text>
+        </view>
+        <view class="dc-row">
+          <text class="dc-k">入缸时间</text>
+          <text class="dc-v">{{card.timeText}}</text>
+        </view>
+      </view>
+      <view class="dc-foot">
+        <view class="dc-kept">带走 {{card.n}} 条</view>
+        <view class="dc-link" hover-class="dc-link-hover" catchtap="goFishLog">查看渔获记录 ›</view>
+      </view>
+    </view>
+
+    <!-- 默认提示 -->
+    <view class="dock-idle" wx:else>
+      <view class="di-main">
+        <view class="di-title">{{idleTitle}}</view>
+        <view class="di-sub">{{isEmpty ? '先记录一条带走的渔获吧' : '轻点一条鱼，查看鱼种、钓点与入缸时间'}}</view>
+      </view>
+    </view>
+  </view>
+</view>

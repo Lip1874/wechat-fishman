@@ -1,0 +1,263 @@
+/* 电子鱼缸 · 方案 B 清爽水族箱 */
+page {
+  height: 100%;
+  background: #e8f7fb;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #e8f7fb;
+}
+
+/* 鱼缸区域 */
+.tank-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #dff2f7;
+}
+
+.bg-canvas,
+.tank {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bg-canvas {
+  z-index: 0;
+}
+
+.tank {
+  z-index: 1;
+}
+
+/* 底部信息坞 */
+.dock {
+  flex: none;
+  box-sizing: border-box;
+  padding: 20rpx 28rpx 18rpx;
+  padding-bottom: calc(18rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(18rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-top-left-radius: 26rpx;
+  border-top-right-radius: 26rpx;
+  box-shadow: 0 -10rpx 30rpx rgba(24, 90, 100, 0.12);
+  overflow: hidden;
+}
+
+/* 空缸 */
+.dock-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.de-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.de-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #10343d;
+}
+
+.de-sub {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #5b7f89;
+}
+
+.de-btn {
+  flex: none;
+  height: 76rpx;
+  line-height: 76rpx;
+  text-align: center;
+  border-radius: 20rpx;
+  background: #0f9e94;
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.de-btn-hover {
+  opacity: 0.86;
+}
+
+/* 鱼信息卡 */
+.dock-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  animation: dock-in 0.22s ease-out;
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(12rpx);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.dc-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.dc-thumb-wrap {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 20rpx;
+  background: #eef8fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.dc-thumb {
+  width: 76rpx;
+  height: 76rpx;
+}
+
+.dc-thumb-dot {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 0 10rpx rgba(15, 158, 148, 0.1);
+}
+
+.dc-title-wrap {
+  flex: 1;
+  min-width: 0;
+  padding-left: 18rpx;
+}
+
+.dc-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #10343d;
+}
+
+.dc-sub {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #7898a2;
+}
+
+.dc-close {
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 48rpx;
+  text-align: center;
+  border-radius: 50%;
+  font-size: 28rpx;
+  color: #4c7883;
+  border: 2rpx solid rgba(16, 70, 80, 0.12);
+  flex-shrink: 0;
+}
+
+.dc-close-hover {
+  opacity: 0.7;
+}
+
+.dc-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 8rpx;
+}
+
+.dc-row {
+  display: flex;
+  align-items: center;
+  padding: 6rpx 0;
+  font-size: 24rpx;
+}
+
+.dc-k {
+  width: 140rpx;
+  flex-shrink: 0;
+  color: #7898a2;
+}
+
+.dc-v {
+  flex: 1;
+  min-width: 0;
+  color: #10343d;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dc-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8rpx;
+  border-top: 2rpx solid rgba(16, 70, 80, 0.08);
+}
+
+.dc-kept {
+  font-size: 24rpx;
+  color: #4c7883;
+}
+
+.dc-link {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #0f9e94;
+}
+
+.dc-link-hover {
+  opacity: 0.7;
+}
+
+/* 默认提示 */
+.dock-idle {
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.di-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.di-title {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: #10343d;
+}
+
+.di-sub {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: #7898a2;
+}
+

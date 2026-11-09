@@ -30,7 +30,7 @@ page {
   padding: 32rpx;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 
 .avatar-wrap {
@@ -73,12 +73,12 @@ page {
 
 .remark::before {
   content: '◈ ';
-  color: #1677ff;
+  color: var(--brand);
 }
 
 .hint {
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   margin-top: 8rpx;
   line-height: 1.4;
 }
@@ -95,7 +95,7 @@ page {
   padding: 0 30rpx;
   height: 68rpx;
   line-height: 68rpx;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   font-size: 26rpx;
   font-weight: 600;
@@ -128,7 +128,7 @@ page {
   padding: 36rpx 0;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 
 .stat-item {
@@ -142,7 +142,7 @@ page {
 .stat-num {
   font-size: 44rpx;
   font-weight: 700;
-  color: #1677ff;
+  color: var(--brand);
   line-height: 1.2;
 }
 
@@ -187,7 +187,7 @@ page {
   padding: 24rpx;
   background: #fff;
   border-radius: 20rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
   min-width: 0;
 }
 
@@ -196,7 +196,7 @@ page {
 }
 
 .quick-btn-point {
-  border-top: 6rpx solid #1677ff;
+  border-top: 6rpx solid var(--brand);
 }
 
 .quick-hover {
@@ -223,7 +223,7 @@ page {
 
 .quick-btn-point .quick-icon {
   background: #e6f4ff;
-  color: #1677ff;
+  color: var(--brand);
 }
 
 .quick-main {
@@ -280,7 +280,7 @@ page {
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #4096ff 0%, #1677ff 100%);
+  background: linear-gradient(135deg, #4096ff 0%, var(--brand) 100%);
   color: #fff;
   font-size: 34rpx;
   display: flex;
@@ -305,7 +305,7 @@ page {
   margin-left: 8rpx;
   padding: 2rpx 10rpx;
   background: #e6f4ff;
-  color: #1677ff;
+  color: var(--brand);
   font-size: 20rpx;
   border-radius: 8rpx;
 }
@@ -327,7 +327,7 @@ page {
 
 .progress-inner {
   height: 100%;
-  background: linear-gradient(90deg, #4096ff 0%, #1677ff 100%);
+  background: linear-gradient(90deg, #4096ff 0%, var(--brand) 100%);
   border-radius: 6rpx;
   transition: width 0.4s ease;
 }
@@ -336,7 +336,7 @@ page {
   flex-shrink: 0;
   margin-left: 16rpx;
   font-size: 26rpx;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 600;
   min-width: 60rpx;
   text-align: right;
@@ -370,7 +370,7 @@ page {
   flex-shrink: 0;
   margin-left: 16rpx;
   padding: 16rpx 30rpx;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   font-size: 26rpx;
   font-weight: 600;
@@ -391,7 +391,7 @@ page {
   padding: 0 28rpx;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 
 .menu-item {
@@ -424,12 +424,17 @@ page {
 
 .icon-private {
   background: #e6f4ff;
-  color: #1677ff;
+  color: var(--brand);
 }
 
 .icon-fish {
   background: #e6fffb;
   color: #13c2c2;
+}
+
+.icon-tank {
+  background: #e6fffb;
+  color: #0f9e94;
 }
 
 .icon-draft {
@@ -472,6 +477,23 @@ page {
   box-shadow: 0 0 0 4rpx rgba(255, 77, 79, 0.15);
 }
 
+/* 电子鱼缸入口数量徽标 */
+.tank-badge {
+  margin-left: 12rpx;
+  padding: 0 12rpx;
+  min-width: 34rpx;
+  height: 34rpx;
+  line-height: 34rpx;
+  text-align: center;
+  border-radius: 17rpx;
+  background: #0f9e94;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
 .menu-sub {
   font-size: 24rpx;
   color: #999;
@@ -482,7 +504,7 @@ page {
 .menu-extra {
   flex-shrink: 0;
   font-size: 26rpx;
-  color: #1677ff;
+  color: var(--brand);
   margin-right: 12rpx;
 }
 
@@ -498,10 +520,10 @@ page {
   margin-right: 14rpx;
   padding: 8rpx 20rpx;
   background: #fff;
-  color: #1677ff;
+  color: var(--brand);
   font-size: 24rpx;
   font-weight: 600;
-  border: 2rpx solid #1677ff;
+  border: 2rpx solid var(--brand);
   border-radius: 26rpx;
 }
 
@@ -550,7 +572,7 @@ page {
 
 .unit-opt.active {
   background: #fff;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 600;
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
 }
@@ -565,7 +587,7 @@ page {
   padding: 24rpx;
   background: #fffbe6;
   border-radius: 20rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 
 .status-dot {
@@ -604,7 +626,7 @@ page {
   padding: 28rpx;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 
 .diag-header {
@@ -622,7 +644,7 @@ page {
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #4096ff 0%, #1677ff 100%);
+  background: linear-gradient(135deg, #4096ff 0%, var(--brand) 100%);
   color: #fff;
   font-size: 34rpx;
   display: flex;
@@ -684,12 +706,12 @@ page {
 
 .diag-btn-plain {
   background: #fff;
-  color: #1677ff;
-  border: 2rpx solid #1677ff;
+  color: var(--brand);
+  border: 2rpx solid var(--brand);
 }
 
 .diag-btn-primary {
-  background: #1677ff;
+  background: var(--brand);
   color: #fff;
   box-shadow: 0 6rpx 18rpx rgba(22, 119, 255, 0.25);
 }
@@ -759,9 +781,9 @@ page {
 
 .fish-pref-item.checked {
   background: #e6f4ff;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 600;
-  border-color: #1677ff;
+  border-color: var(--brand);
 }
 
 .fish-pref-actions {
@@ -786,7 +808,7 @@ page {
 }
 
 .fish-pref-ok {
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   box-shadow: 0 6rpx 18rpx rgba(22, 119, 255, 0.25);
 }

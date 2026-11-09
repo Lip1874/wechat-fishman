@@ -12,6 +12,7 @@
     "pages/createTeam/createTeam",
     "pages/profile/profile",
     "pages/fishLog/fishLog",
+    "pages/fishTank/fishTank",
     "pages/addCatch/addCatch",
     "pages/aiAdvice/aiAdvice",
     "pages/pointAnalysis/pointAnalysis",

@@ -100,6 +100,18 @@
       </view>
       <view class="menu-arrow">›</view>
     </view>
+    <view class="menu-item" bindtap="onMenuTap" data-key="fishTank" hover-class="menu-hover">
+      <view class="menu-icon icon-tank">🐟</view>
+      <view class="menu-main">
+        <view class="menu-title">
+          电子鱼缸
+          <view class="tank-badge" wx:if="{{tankTotal > 0}}">{{tankTotal > 99 ? '99+' : tankTotal}}</view>
+        </view>
+        <view class="menu-sub" wx:if="{{tankTotal > 0}}">{{tankTotal}} 条带走的鱼正在缸里游</view>
+        <view class="menu-sub" wx:else>带走养在缸里的鱼，会自己游</view>
+      </view>
+      <view class="menu-arrow">›</view>
+    </view>
     <view class="menu-item" bindtap="onMenuTap" data-key="tripList" hover-class="menu-hover">
       <view class="menu-icon icon-trip">🗺</view>
       <view class="menu-main">

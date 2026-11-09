@@ -6,6 +6,7 @@ const {
   getDiagnosisInfo,
   updateSyncConfig,
   updateProfile,
+  listFishTank,
   resolveAvatarUrl,
   isTempFile,
   uploadAvatar,
@@ -53,7 +54,9 @@ Page({
     fishPrefOptions: [],
     showFishPref: false,
     // AI 配额
-    aiQuota: { used: 0, total: 3 }
+    aiQuota: { used: 0, total: 3 },
+    // 电子鱼缸：入缸鱼总数（入口徽标）
+    tankTotal: 0
   },
 
   onShow() {
@@ -64,6 +67,16 @@ Page({
     this.refreshDraft()
     this.loadSettings()
     this.loadAiQuota()
+    this.loadTankBadge()
+  },
+
+  // 电子鱼缸入口徽标：只读聚合，静默失败
+  loadTankBadge() {
+    listFishTank({ badgeOnly: true })
+      .then(res => {
+        this.setData({ tankTotal: Number(res.totalKept || 0) })
+      })
+      .catch(() => {})
   },
 
   // 加载 AI 配额（静默失败）
@@ -279,6 +292,9 @@ Page({
         break
       case 'fishRecords':
         wx.navigateTo({ url: '/pages/fishLog/fishLog' })
+        break
+      case 'fishTank':
+        wx.navigateTo({ url: '/pages/fishTank/fishTank' })
         break
       case 'tripList':
         wx.navigateTo({ url: '/pages/tripList/tripList' })
