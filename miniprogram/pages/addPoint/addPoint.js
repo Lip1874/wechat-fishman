@@ -6,7 +6,7 @@ const DEFAULT_FISH = ['鲫鱼','鲤鱼','草鱼','青鱼','鲢鳙','黑鱼','翘
 
 const { call, getOpenId, ensureLogin } = require('../../utils/api');
 const { weatherEmoji } = require('../../utils/weather');
-const { QQ_MAP_KEY } = require('../../utils/geo');
+const { reverseGeocode } = require('../../utils/geo');
 const { saveDraft, getDraft, clearDraft } = require('../../utils/draft');
 
 // 本次需求新增字段的可选项
@@ -41,11 +41,6 @@ Page({
     showFishPanel:false,
     tempImages:[],
     mapMarkers:[],
-    showMapPicker:false,  // 自定义地图选点弹层是否显示
-    pickerLat:39.9042,    // 弹层地图中心/当前选中点
-    pickerLng:116.4074,
-    searchKeyword:'',     // 地点搜索关键词
-    searchResults:[],     // 搜索结果 [{id,title,address,latitude,longitude}]
     form:{
       name:"",
       feeType:"",
@@ -61,6 +56,8 @@ Page({
       remark:"",
       longitude:"",
       latitude:"",
+      placeName:"",   // 选点回填：地点名（wx.chooseLocation 返回）
+      address:"",     // 选点回填：详细地址（缺失时逆地理/天气区县名兜底）
       images:[]
     }
   },
@@ -296,97 +293,92 @@ Page({
           },
           weatherFetching:false
         });
+        // 区县名兜底：选点未返回详细地址时，用和风返回的地点（区县名）补位
+        const form = this.data.form;
+        if(form.longitude && !form.address && w.place){
+          form.address = w.place;
+          this.setData({form});
+        }
       })
       .catch(err=>{
         console.error('获取选点天气失败', err);
         this.setData({pointWeather:null, weatherFetching:false});
       });
   },
-  //地图选点：打开自定义全屏地图，点击地图任意位置取经纬度
+  //地图选点：统一使用微信原生 wx.chooseLocation（与首页位置入口一致，自带搜索/拖动选点）
   selectMapPoint(){
+    if(typeof wx.chooseLocation !== 'function'){
+      wx.showModal({
+        title:'地图选点不可用',
+        content:'当前微信版本不支持地图选点，请升级微信后重试。',
+        showCancel:false,
+        confirmText:'知道了'
+      });
+      return;
+    }
     const { form } = this.data;
-    this.setData({
-      showMapPicker: true,
-      pickerLat: form.latitude || 39.9042,
-      pickerLng: form.longitude || 116.4074,
-      mapMarkers: form.latitude ? [{id:0, latitude: form.latitude, longitude: form.longitude, width:32, height:32}] : []
-    });
-  },
-  //点击地图任意位置 -> 实时取该点经纬度（同时收起搜索结果）
-  onMapTap(e){
-    const { latitude, longitude } = e.detail;
-    this.setData({
-      pickerLat: latitude,
-      pickerLng: longitude,
-      mapMarkers: [{id:0, latitude, longitude, width:32, height:32}],
-      searchResults: []
-    });
-  },
-  //搜索地点：腾讯位置服务关键词搜索（以当前地图中心为原点）
-  searchPlaces(){
-    const keyword = (this.data.searchKeyword || '').trim();
-    if(!keyword) return wx.showToast({title:'请输入搜索关键词',icon:'none'});
-    if(!QQ_MAP_KEY) return wx.showToast({title:'未配置腾讯地图Key',icon:'none'});
-    const { pickerLat, pickerLng } = this.data;
-    wx.request({
-      url:'https://apis.map.qq.com/ws/place/v1/search',
-      data:{
-        keyword,
-        boundary:`nearby(${pickerLat},${pickerLng},3000)`,
-        page_size:20,
-        key:QQ_MAP_KEY
-      },
+    const opts = {};
+    // 已有坐标时以该点为中心打开；首次选点交给微信按当前定位打开
+    if(form.latitude && form.longitude){
+      opts.latitude = Number(form.latitude);
+      opts.longitude = Number(form.longitude);
+    }
+    wx.chooseLocation(Object.assign(opts, {
       success:res=>{
-        const d = res.data || {};
-        if(d.status === 0 && d.data){
-          this.setData({
-            searchResults: d.data.map((p,i)=>({
-              id:p.id || i,
-              title:p.title,
-              address:p.address || '',
-              latitude:p.location.lat,
-              longitude:p.location.lng
-            }))
-          });
-        }else{
-          this.setData({ searchResults: [] });
-          // 透出接口真实错误，便于定位（Key类型/配额/白名单等）
-          const msg = d.message ? `${d.message}(${d.status})` : '未找到相关地点';
-          console.error('地点搜索失败', d);
-          wx.showToast({title:msg, icon:'none'});
-        }
+        // 部分版本用户取消也走 success 且无有效坐标：静默忽略，不提示
+        const lat = Number(res && res.latitude);
+        const lng = Number(res && res.longitude);
+        if(!isFinite(lat) || !isFinite(lng) || (!res.name && !res.address)) return;
+        this.applyPickedLocation(res, lat, lng);
       },
-      fail:()=>{
-        wx.showToast({title:'搜索失败，请检查网络',icon:'none'});
+      fail:err=>{
+        const msg = (err && err.errMsg) || '';
+        // 用户取消：不弹任何 toast / 弹窗
+        if(/cancel/i.test(msg)) return;
+        // 权限类失败：复用首页引导文案，去设置开启位置权限
+        if(/auth|authorize|deny|permission/i.test(msg)){
+          wx.showModal({
+            title:'无法打开地图选点',
+            content:'需要位置权限才能在地图选点，请前往设置开启位置权限。',
+            confirmText:'去设置',
+            cancelText:'取消',
+            success:r=>{ if(r.confirm) wx.openSetting(); }
+          });
+          return;
+        }
+        wx.showModal({
+          title:'地图选点暂不可用',
+          content:'请检查网络后重试，稍后可再次点击「重新选点」。',
+          showCancel:false,
+          confirmText:'知道了'
+        });
       }
-    });
+    }));
   },
-  onSearchInput(e){
-    this.setData({ searchKeyword: e.detail.value });
-  },
-  //点击搜索结果 -> 地图定位到该地点并落标
-  onResultTap(e){
-    const item = this.data.searchResults[e.currentTarget.dataset.index];
-    if(!item) return;
-    this.setData({
-      pickerLat: item.latitude,
-      pickerLng: item.longitude,
-      mapMarkers: [{id:0, latitude:item.latitude, longitude:item.longitude, width:32, height:32}],
-      searchResults: [],
-      searchKeyword: item.title
-    });
-  },
-  //确定选点：回填表单，并自动拉取该点天气（保存时随钓点记录）
-  confirmMapPick(){
+  //回填选点结果：经纬度 + 地点名 + 详细地址（地址缺失时逆地理兜底，最终回退天气区县名）
+  applyPickedLocation(res, lat, lng){
     const form = this.data.form;
-    form.longitude = this.data.pickerLng;
-    form.latitude = this.data.pickerLat;
-    this.setData({ form, showMapPicker: false });
-    this.fetchPointWeather(form.latitude, form.longitude);
-  },
-  //关闭选点弹层
-  closeMapPicker(){
-    this.setData({ showMapPicker: false });
+    form.latitude = lat;
+    form.longitude = lng;
+    form.placeName = res.name || '';
+    form.address = res.address || '';
+    // 钓点名称为空时用所选地点名预填，用户可继续修改
+    if(!form.name && res.name) form.name = res.name;
+    this.setData({
+      form,
+      mapMarkers:[{id:0, latitude:lat, longitude:lng, width:32, height:32}]
+    });
+    // 天气快照（同时为地址提供区县名兜底）
+    this.fetchPointWeather(lat, lng);
+    if(!form.address){
+      reverseGeocode(lat, lng).then(addr=>{
+        const f = this.data.form;
+        if(addr && !f.address){
+          f.address = addr;
+          this.setData({form:f});
+        }
+      }).catch(()=>{});
+    }
   },
   //选择图片
   chooseImage(){
@@ -479,6 +471,8 @@ Page({
         remark:f.remark,
         longitude:f.longitude,
         latitude:f.latitude,
+        placeName:f.placeName || '',
+        address:f.address || '',
         images:imgIds
       };
       if(weather) payload.weather = weather;

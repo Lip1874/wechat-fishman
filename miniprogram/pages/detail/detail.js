@@ -1,7 +1,8 @@
-const { call, getOpenId } = require('../../utils/api')
+const { call, getOpenId, removeFishCatch } = require('../../utils/api')
 const { weatherEmoji } = require('../../utils/weather')
-const { reverseGeocode, QQ_MAP_KEY } = require('../../utils/geo')
+const { reverseGeocode } = require('../../utils/geo')
 const { formatDistance } = require('../../utils/settings')
+const { getFishIcon, FALLBACK_EMOJI } = require('../../config/fishImage')
 
 // 收费类型 -> 标签颜色（与首页风格一致）
 const FEE_CLASS_MAP = {
@@ -28,11 +29,23 @@ function friendlyError(err) {
   return '网络异常，请检查网络后重试'
 }
 
+// 位置展示：过长地址做中间省略，保证右侧「导航」箭头不被挤掉
+function truncateMiddle(str, max) {
+  const s = String(str || '')
+  if (s.length <= max) return s
+  const head = Math.ceil((max - 1) / 2)
+  return s.slice(0, head) + '…' + s.slice(s.length - (max - 1 - head))
+}
+
 Page({
   data: {
     info: null,
     current: 0,
     distance: '',                // 距离我的位置
+    locText: '',                 // 位置胶囊展示文案（中间省略）
+    metaChips: [],               // 辅助信息胶囊（默认展示前 4 个）
+    metaMoreCount: 0,            // 剩余未展示的胶囊数量
+    metaExpanded: false,         // 辅助信息是否展开
     weather: null,               // 钓点点位实况天气
     weatherAddr: '',             // 逆地址解析出的钓点具体地址
     weatherStatus: 'loading',    // loading=加载中 ok=正常 error=接口异常 nopos=无坐标
@@ -60,12 +73,9 @@ Page({
     panelCount: 0,               // 当前面板已选数量
     tempImages: [],              // 编辑中的图片（云端 fileID 或本地临时路径）
     mapMarkers: [],
-    showMapPicker: false,        // 自定义地图选点弹层是否显示
-    pickerLat: 39.9042,          // 弹层地图中心/当前选中点
-    pickerLng: 116.4074,
-    searchKeyword: '',           // 地点搜索关键词
-    searchResults: [],           // 搜索结果 [{id,title,address,latitude,longitude}]
     catchStats: null,            // 该钓点最近渔获 + 鱼种统计（dianpointService.catchStats）
+    catchSheetOpen: false,       // 单条渔获弹层
+    catchActive: null,           // 当前弹层展示的记录
     form: {
       name: '',
       feeType: '',
@@ -100,6 +110,12 @@ Page({
     try {
       const res = await call('dianpointService', { action: 'get', id: this.pointId, share: this.share });
       const p = res.point;
+      // 记录「展示用临时链接 -> 云存储 fileID」映射：编辑保存时写回 fileID，
+      // 否则临时链接会被当成图片地址入库，过期后图片全部失效
+      const urlList = Array.isArray(p.images) ? p.images : [];
+      const idList = Array.isArray(p.imageFileIds) ? p.imageFileIds : [];
+      this._imgUrlToFileId = {};
+      urlList.forEach((u, i) => { if (idList[i]) this._imgUrlToFileId[u] = idList[i] });
       // 兼容历史数据：status 缺省视为正常
       const invalid = p.status === '作废';
       this.setData({
@@ -114,6 +130,8 @@ Page({
         },
         current: 0
       });
+      this.buildMetaChips(p);
+      this.refreshLocText();
       this.calcDistanceToUser();
       // 使用钓点自身经纬度获取实况天气（不获取手机定位）
       this.loadPointWeather(p);
@@ -145,7 +163,10 @@ Page({
     if (!lat || !lng) return;
     // 逆地址解析钓点坐标 -> 具体地址（仅展示用，失败静默降级到和风反查的区县名）
     reverseGeocode(lat, lng).then(addr => {
-      if (addr) this.setData({ weatherAddr: addr })
+      if (addr) {
+        this.setData({ weatherAddr: addr });
+        this.refreshLocText();
+      }
     }).catch(() => { });
     call('getWeather', { lat, lon: lng, type: 'now' })
       .then(res => {
@@ -249,7 +270,7 @@ Page({
     const dLng = rad(info.longitude - this.userLng);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(this.userLat)) * Math.cos(rad(info.latitude)) * Math.sin(dLng / 2) ** 2;
     const d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    this.setData({ distance: formatDistance(d) });
+    this.setData({ distance: formatDistance(d) }, () => this.refreshLocText());
   },
   // 轮播滑动时同步当前索引
   onSwiperChange(e) {
@@ -278,8 +299,48 @@ Page({
       latitude: p.latitude,
       longitude: p.longitude,
       name: p.name,
+      address: p.placeName || p.address || '',
       scale: 14
     })
+  },
+  // 组装辅助信息胶囊（仅展示层，不改数据字段）
+  buildMetaChips(info) {
+    const i = info || {}
+    const chips = []
+    if (i.park) chips.push('停车 ' + i.park)
+    if (i.depth) chips.push('水深 ' + i.depth + 'm')
+    if (i.waterLevel) chips.push('水位 ' + i.waterLevel)
+    if (i.windWave) chips.push('风浪 ' + i.windWave)
+    if (i.bait) chips.push('饵 ' + i.bait)
+    if (i.fish && i.fish.length) chips.push('鱼种 ' + i.fish.join('/'))
+    if (i.fishTime) chips.push('作钓 ' + i.fishTime)
+    this._allMetaChips = chips
+    this.applyMetaChips()
+  },
+  // 折叠态最多展示前 4 个胶囊，其余收进「更多」
+  applyMetaChips() {
+    const all = this._allMetaChips || []
+    const limit = 4
+    const expanded = !!this.data.metaExpanded
+    this.setData({
+      metaChips: expanded ? all : all.slice(0, limit),
+      metaMoreCount: all.length > limit ? all.length - limit : 0
+    })
+  },
+  // 展开/收起辅助信息
+  toggleMeta() {
+    this.setData({ metaExpanded: !this.data.metaExpanded }, () => this.applyMetaChips())
+  },
+  // 位置胶囊文案：地点名 + 详细地址（优先新字段，缺失时走老兜底链）+ 距离
+  refreshLocText() {
+    const p = this.data.info || {}
+    const snap = p.weatherSnap || {}
+    const picked = p.placeName && p.address ? p.placeName + ' ' + p.address : (p.placeName || p.address || '')
+    const place = picked || snap.place || this.data.weatherAddr ||
+      (p.latitude && p.longitude ? p.latitude + ', ' + p.longitude : '位置未填写')
+    const text = truncateMiddle(place, 18)
+    const distance = this.data.distance
+    this.setData({ locText: distance ? text + ' · 距我 ' + distance : text })
   },
 
   // AI 钓点分析入口
@@ -309,13 +370,35 @@ Page({
     try {
       const res = await call('dianpointService', { action: 'catchStats', id: this.pointId })
       const recent = (res.recent || []).map(r => {
+        const count = Number(r.count) || 0
+        const released = Math.max(0, Math.min(count, Number(r.releasedCount) || 0))
+        const photos = Array.isArray(r.photos) ? r.photos.filter(Boolean).slice(0, 3) : []
         let caughtAtText = ''
+        let caughtAtFullText = ''
         if (r.caughtAtMs) {
           const d = new Date(r.caughtAtMs)
           const pad = n => (n < 10 ? '0' + n : '' + n)
           caughtAtText = `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+          caughtAtFullText = `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`
         }
-        return { ...r, caughtAtText }
+        const icon = getFishIcon(r.fishName)
+        let releaseLabel = '带走'
+        if (count > 0 && released >= count) releaseLabel = '放流'
+        else if (released > 0) releaseLabel = '部分放流'
+        return {
+          ...r,
+          count,
+          releasedCount: released,
+          keepCount: Math.max(0, count - released),
+          photos,
+          photoMore: Math.max(0, photos.length - 1),
+          releaseLabel,
+          tagClass: released > 0 ? 'catch-tag-release' : 'catch-tag-keep',
+          caughtAtText,
+          caughtAtFullText,
+          icon,
+          iconEmoji: icon ? '' : FALLBACK_EMOJI
+        }
       })
       this.setData({
         catchStats: {
@@ -330,6 +413,85 @@ Page({
       console.warn('加载渔获统计失败', err)
       this.setData({ catchStats: null })
     }
+  },
+
+  // 打开单条渔获弹层（不新增页面，展示该次全部字段）
+  openCatchSheet(e) {
+    const idx = e.currentTarget.dataset.index
+    const rec = this.data.catchStats && this.data.catchStats.recent[idx]
+    if (!rec) return
+    this.setData({ catchSheetOpen: true, catchActive: rec })
+  },
+  closeCatchSheet() {
+    this.setData({ catchSheetOpen: false })
+  },
+  // 弹层照片全屏预览（云 fileID 先换临时链接，previewImage 不认 cloud://）
+  previewCatchPhoto(e) {
+    const current = e.currentTarget.dataset.current || ''
+    const photos = (this.data.catchActive && this.data.catchActive.photos) || []
+    if (!photos.length) return
+    const hasCloud = photos.some(p => p.indexOf('cloud://') === 0)
+    if (!hasCloud) {
+      wx.previewImage({ current: current || photos[0], urls: photos })
+      return
+    }
+    wx.showLoading({ title: '加载照片', mask: true })
+    wx.cloud.getTempFileURL({ fileList: photos })
+      .then(res => {
+        wx.hideLoading()
+        const map = {}
+        ;(res.fileList || []).forEach(i => {
+          if (i.fileID && i.tempFileURL) map[i.fileID] = i.tempFileURL
+        })
+        const urls = photos.map(p => map[p] || p)
+        wx.previewImage({ current: map[current] || urls[0], urls })
+      })
+      .catch(() => {
+        wx.hideLoading()
+        wx.previewImage({ current: current || photos[0], urls: photos })
+      })
+  },
+  // 弹层底部：查看该钓点全部渔获（fishLog 按 pointId 过滤，仅本人记录）
+  goPointFishLogs() {
+    const p = this.data.info || {}
+    const name = encodeURIComponent(p.name || '')
+    this.setData({ catchSheetOpen: false })
+    wx.navigateTo({
+      url: `/pages/fishLog/fishLog?pointId=${this.pointId}&pointName=${name}`
+    })
+  },
+  // 弹层底部：编辑该条记录（复用 addCatch 表单）
+  editCatch() {
+    const rec = this.data.catchActive
+    if (!rec || !rec.isMine) return
+    this.setData({ catchSheetOpen: false })
+    wx.navigateTo({ url: `/pages/addCatch/addCatch?id=${rec._id}&edit=1` })
+  },
+  // 弹层底部：删除该条记录（前端先判归属，服务端 remove 再次校验）
+  deleteCatch() {
+    const rec = this.data.catchActive
+    if (!rec || !rec.isMine) return
+    wx.showModal({
+      title: '删除渔获',
+      content: `确认删除「${rec.fishName} ×${rec.count}」这条记录？照片会一并清理`,
+      confirmText: '删除',
+      confirmColor: '#e64340',
+      success: r => {
+        if (!r.confirm) return
+        wx.showLoading({ title: '删除中', mask: true })
+        removeFishCatch(rec._id)
+          .then(() => {
+            wx.hideLoading()
+            this.setData({ catchSheetOpen: false, catchActive: null })
+            wx.showToast({ title: '已删除', icon: 'success' })
+            this.loadCatchStats()
+          })
+          .catch(err => {
+            wx.hideLoading()
+            wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' })
+          })
+      }
+    })
   },
 
   // ================= 内联编辑 =================
@@ -355,6 +517,8 @@ Page({
       remark: p.remark || '',
       longitude: p.longitude || '',
       latitude: p.latitude || '',
+      placeName: p.placeName || '',
+      address: p.address || '',
       images: p.images || []
     };
     const feeTypeIdx = this.data.feeTypeArr.indexOf(p.feeType);
@@ -402,8 +566,7 @@ Page({
     this.setData({
       isEdit: false,
       saving: false,
-      showFishPanel: false,
-      showMapPicker: false
+      showFishPanel: false
     });
     wx.setNavigationBarTitle({ title: '钓点详情' });
   },
@@ -445,6 +608,9 @@ Page({
         remark: f.remark,
         longitude: f.longitude,
         latitude: f.latitude,
+        // 位置文案：未改位置时沿用原值，避免编辑其他字段把已存地点名/地址冲掉
+        placeName: f.placeName !== undefined ? f.placeName : (origin.placeName || ''),
+        address: f.address !== undefined ? f.address : (origin.address || ''),
         images: imgIds,
         status: f.status || '正常'
       };
@@ -617,89 +783,91 @@ Page({
       waterTypeIdx: wtIdx >= 0 ? wtIdx : -1
     });
   },
-  // ---- 地图选点（编辑坐标，复用新增页交互：搜索 + 点击地图取点）----
+  // ---- 地图选点（编辑坐标）：与新增钓点一致，使用微信原生 wx.chooseLocation ----
   selectMapPoint() {
+    if (typeof wx.chooseLocation !== 'function') {
+      wx.showModal({
+        title: '地图选点不可用',
+        content: '当前微信版本不支持地图选点，请升级微信后重试。',
+        showCancel: false,
+        confirmText: '知道了'
+      });
+      return;
+    }
     const { form } = this.data;
-    this.setData({
-      showMapPicker: true,
-      pickerLat: form.latitude || 39.9042,
-      pickerLng: form.longitude || 116.4074,
-      mapMarkers: form.latitude ? [{ id: 0, latitude: form.latitude, longitude: form.longitude, width: 32, height: 32 }] : []
-    });
-  },
-  // 点击地图任意位置 -> 实时取该点经纬度（同时收起搜索结果）
-  onMapTap(e) {
-    const { latitude, longitude } = e.detail;
-    this.setData({
-      pickerLat: latitude,
-      pickerLng: longitude,
-      mapMarkers: [{ id: 0, latitude, longitude, width: 32, height: 32 }],
-      searchResults: []
-    });
-  },
-  // 搜索地点：腾讯位置服务关键词搜索（以当前地图中心为原点）
-  searchPlaces() {
-    const keyword = (this.data.searchKeyword || '').trim();
-    if (!keyword) return wx.showToast({ title: '请输入搜索关键词', icon: 'none' });
-    if (!QQ_MAP_KEY) return wx.showToast({ title: '未配置腾讯地图Key', icon: 'none' });
-    const { pickerLat, pickerLng } = this.data;
-    wx.request({
-      url: 'https://apis.map.qq.com/ws/place/v1/search',
-      data: {
-        keyword,
-        boundary: `nearby(${pickerLat},${pickerLng},3000)`,
-        page_size: 20,
-        key: QQ_MAP_KEY
+    const opts = {};
+    // 已有坐标时以该点为中心打开；首次选点交给微信按当前定位打开
+    if (form.latitude && form.longitude) {
+      opts.latitude = Number(form.latitude);
+      opts.longitude = Number(form.longitude);
+    }
+    wx.chooseLocation(Object.assign(opts, {
+      success: (res) => {
+        const lat = Number(res && res.latitude);
+        const lng = Number(res && res.longitude);
+        // 部分版本取消也走 success 且无有效坐标：静默忽略
+        if (!isFinite(lat) || !isFinite(lng) || (!res.name && !res.address)) return;
+        this.applyPickedLocation(res, lat, lng);
       },
-      success: res => {
-        const d = res.data || {};
-        if (d.status === 0 && d.data) {
-          this.setData({
-            searchResults: d.data.map((p, i) => ({
-              id: p.id || i,
-              title: p.title,
-              address: p.address || '',
-              latitude: p.location.lat,
-              longitude: p.location.lng
-            }))
+      fail: (err) => {
+        const msg = (err && err.errMsg) || '';
+        // 用户取消不提示
+        if (/cancel/i.test(msg)) return;
+        // 权限类失败：与新增钓点/首页同一套引导
+        if (/auth|authorize|deny|permission/i.test(msg)) {
+          wx.showModal({
+            title: '无法打开地图选点',
+            content: '需要位置权限才能在地图选点，请前往设置开启位置权限。',
+            confirmText: '去设置',
+            cancelText: '取消',
+            success: (r) => { if (r.confirm) wx.openSetting(); }
           });
-        } else {
-          this.setData({ searchResults: [] });
-          const msg = d.message ? `${d.message}(${d.status})` : '未找到相关地点';
-          console.error('地点搜索失败', d);
-          wx.showToast({ title: msg, icon: 'none' });
+          return;
         }
-      },
-      fail: () => {
-        wx.showToast({ title: '搜索失败，请检查网络', icon: 'none' });
+        wx.showModal({
+          title: '地图选点暂不可用',
+          content: '请检查网络后重试，稍后可再次点击「重新选点」。',
+          showCancel: false,
+          confirmText: '知道了'
+        });
       }
-    });
+    }));
   },
-  onSearchInput(e) {
-    this.setData({ searchKeyword: e.detail.value });
-  },
-  // 点击搜索结果 -> 地图定位到该地点并落标
-  onResultTap(e) {
-    const item = this.data.searchResults[e.currentTarget.dataset.index];
-    if (!item) return;
-    this.setData({
-      pickerLat: item.latitude,
-      pickerLng: item.longitude,
-      mapMarkers: [{ id: 0, latitude: item.latitude, longitude: item.longitude, width: 32, height: 32 }],
-      searchResults: [],
-      searchKeyword: item.title
-    });
-  },
-  // 确定选点：回填坐标（编辑不覆盖原天气快照）
-  confirmMapPick() {
+  // 回填选点结果：经纬度 + 地点名 + 详细地址；地址缺失时走逆地理，最终回退天气接口的区县名
+  applyPickedLocation(res, lat, lng) {
     const form = this.data.form;
-    form.longitude = this.data.pickerLng;
-    form.latitude = this.data.pickerLat;
-    this.setData({ form, showMapPicker: false });
+    form.latitude = lat;
+    form.longitude = lng;
+    form.placeName = res.name || '';
+    form.address = res.address || '';
+    this.setData({
+      form,
+      mapMarkers: [{ id: 0, latitude: lat, longitude: lng, width: 32, height: 32 }]
+    });
+    if (form.address) return;
+    // 兜底 1：腾讯逆地理
+    reverseGeocode(lat, lng).then(addr => {
+      const f = this.data.form;
+      if (addr && !f.address) {
+        f.address = addr;
+        this.setData({ form: f });
+      } else if (!addr) {
+        this.fillAddressFromWeather(lat, lng);
+      }
+    }).catch(() => this.fillAddressFromWeather(lat, lng));
   },
-  // 关闭选点弹层
-  closeMapPicker() {
-    this.setData({ showMapPicker: false });
+  // 兜底 2：天气接口返回的区县名（仅补地址文案，不覆盖该钓点已保存的天气快照）
+  fillAddressFromWeather(lat, lng) {
+    call('getWeather', { lat, lon: lng, type: 'now' })
+      .then(res => {
+        const w = res && res.weather;
+        const f = this.data.form;
+        if (w && w.place && !f.address) {
+          f.address = w.place;
+          this.setData({ form: f });
+        }
+      })
+      .catch(() => {});
   },
   // ---- 实拍图片编辑 ----
   chooseEditImg() {
@@ -723,13 +891,20 @@ Page({
     const url = e.currentTarget.dataset.url;
     wx.previewImage({ current: url, urls: this.data.tempImages });
   },
-  // 上传图片到云存储（已上传过的 cloud:// 图片直接复用）
+  // 上传图片到云存储（已上传过的图片直接复用原始 fileID）
   async uploadImages() {
     const temp = this.data.tempImages;
     const uploadUrls = [];
     for (const path of temp) {
       if (path.indexOf('cloud://') === 0) {
         uploadUrls.push(path);
+        continue;
+      }
+      // 详情接口展示的是临时 HTTPS 链接，保存时必须写回原始 fileID，
+      // 否则临时链接会入库并在过期后失效，且 uploadFile 也不接受网络路径
+      const originId = this._imgUrlToFileId && this._imgUrlToFileId[path];
+      if (originId) {
+        uploadUrls.push(originId);
         continue;
       }
       const suffix = path.split('.').pop();

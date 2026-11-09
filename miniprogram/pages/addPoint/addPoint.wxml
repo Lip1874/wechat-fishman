@@ -146,12 +146,19 @@
       </view>
       <view wx:if="{{form.longitude}}" class="map-preview-wrap" bindtap="selectMapPoint">
         <map class="map-preview" latitude="{{form.latitude}}" longitude="{{form.longitude}}" scale="15" markers="{{mapMarkers}}"/>
-        <view class="map-preview-footer">
+        <view class="map-picked">
+          <view class="map-picked-main">
+            <view class="map-picked-name">{{form.placeName || '已选位置'}}</view>
+            <view class="map-picked-addr" wx:if="{{form.address}}">{{form.address}}</view>
+          </view>
           <view class="map-preview-btn">重新选点</view>
         </view>
       </view>
       <view wx:else class="map-picker" bindtap="selectMapPoint">
-        <view class="map-picker-title">点击在地图上选取位置</view>
+        <view>
+          <view class="map-picker-title">点击选择钓点位置</view>
+          <view class="map-picker-sub">微信地图选点，支持搜索地名、拖动微调</view>
+        </view>
       </view>
     </view>
 
@@ -233,29 +240,4 @@
     <button class="btn-submit" hover-class="btn-hover" bindtap="submit">提交钓点</button>
   </view>
 
-  <!-- 自定义地图选点弹层：搜索 + 点击地图/十字选点 -->
-  <view class="map-mask" wx:if="{{showMapPicker}}">
-    <view class="map-picker-panel">
-      <view class="map-picker-header">
-        <text class="map-picker-title">搜索并在地图上选点</text>
-        <text class="map-picker-close" bindtap="closeMapPicker">×</text>
-      </view>
-      <!-- 搜索 -->
-      <view class="map-search">
-        <input class="map-search-input" placeholder="搜索地点，如：朝阳公园" value="{{searchKeyword}}" confirm-type="search" bindinput="onSearchInput" bindconfirm="searchPlaces" placeholder-class="placeholder"/>
-        <view class="map-search-btn" bindtap="searchPlaces">搜索</view>
-      </view>
-      <!-- 搜索结果 -->
-      <scroll-view wx:if="{{searchResults.length}}" scroll-y class="map-search-list">
-        <view class="map-search-item" wx:for="{{searchResults}}" wx:key="id" data-index="{{index}}" bindtap="onResultTap">
-          <view class="map-search-title">{{item.title}}</view>
-          <view class="map-search-addr">{{item.address}}</view>
-        </view>
-      </scroll-view>
-      <map class="map-full" latitude="{{pickerLat}}" longitude="{{pickerLng}}" scale="15" markers="{{mapMarkers}}" show-location bindtap="onMapTap"/>
-      <view class="map-picker-footer">
-        <button class="map-picker-confirm" hover-class="btn-hover" bindtap="confirmMapPick">确定选点</button>
-      </view>
-    </view>
-  </view>
 </view>

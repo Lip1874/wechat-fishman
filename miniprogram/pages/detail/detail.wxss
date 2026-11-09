@@ -54,30 +54,60 @@ page {
   padding: 6rpx 20rpx;
   border-radius: 24rpx;
 }
+/* 底部留白必须大于固定操作栏高度（112rpx + 安全区），否则最后一张卡片（钓点备注）
+   滚到底时会被操作栏整块盖住，表现为"滑到底就回弹、备注看不到" */
 .content {
   padding: 24rpx;
-  margin-bottom: 140rpx;
+  padding-bottom: calc(170rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
-/* 标题卡片 */
+/* 标题卡片：名称 + 距离/状态 + 主标签 */
 .head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   background: #fff;
   border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-card);
 }
-.head-left {
-  flex: 1;
-  min-width: 0;
-  margin-right: 20rpx;
+.head-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
 }
 .name {
+  flex: 1;
+  min-width: 0;
   font-size: 38rpx;
   font-weight: 700;
   color: #222;
+  line-height: 1.3;
+}
+.head-sub {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.head-dot {
+  margin: 0 8rpx;
+  color: #c6c9cf;
+}
+/* 主标签：收费类型 / 水域类型，极浅主色底，权重高于辅助胶囊 */
+.primary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+.primary-tag {
+  font-size: 22rpx;
+  line-height: 32rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 16rpx;
+  background: rgba(22, 119, 255, 0.08);
+  color: var(--brand);
+  border: 1rpx solid rgba(22, 119, 255, 0.12);
 }
 .record {
   margin-top: 8rpx;
@@ -112,31 +142,110 @@ page {
 .card {
   background: #fff;
   border-radius: 24rpx;
-  padding: 28rpx;
+  padding: 24rpx 28rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-card);
 }
 .row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 18rpx 0;
+  padding: 14rpx 0;
   border-bottom: 1rpx solid #f2f3f5;
 }
 .row:last-child {
   border-bottom: none;
 }
 .row-label {
-  font-size: 28rpx;
+  flex-shrink: 0;
+  font-size: 26rpx;
   color: #666;
+  margin-right: 20rpx;
 }
 .row-value {
-  font-size: 28rpx;
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
   color: #222;
   font-weight: 600;
+  text-align: right;
+  line-height: 1.5;
+  word-break: break-all;
 }
-.dist-value {
-  color: #1677ff;
+/* 位置：通栏可点胶囊（整条点击 → wx.openLocation） */
+.loc-chip {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 18rpx 20rpx;
+  background: #f7f9fc;
+  border: 1rpx solid #eceef2;
+  border-radius: 16rpx;
+}
+.loc-hover {
+  opacity: 0.75;
+}
+.loc-icon {
+  flex-shrink: 0;
+  font-size: 24rpx;
+}
+.loc-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  color: #4b5057;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.loc-action {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--brand);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* 展示态：其余字段压缩为小标签（最多两行） */
+.meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx 12rpx;
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #f2f3f5;
+  max-height: 84rpx;
+  overflow: hidden;
+}
+.info-card .meta-chips {
+  margin-top: 16rpx;
+  padding-top: 0;
+  border-top: none;
+}
+.meta-chips-expanded {
+  max-height: none;
+}
+.meta-chip {
+  font-size: 20rpx;
+  line-height: 28rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 12rpx;
+  background: #f5f6f8;
+  color: #8a8f99;
+  border: 1rpx solid #eceef2;
+}
+.meta-more {
+  font-size: 20rpx;
+  line-height: 28rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 12rpx;
+  background: #eef4ff;
+  color: var(--brand);
+  border: 1rpx solid rgba(22, 119, 255, 0.15);
+}
+.meta-chip-dist {
+  background: #eef4ff;
+  color: var(--brand);
+  border-color: rgba(22, 119, 255, 0.15);
 }
 .card-title {
   font-size: 30rpx;
@@ -147,7 +256,7 @@ page {
 /* 钓点实时天气：具体地址 */
 .w-addr {
   font-size: 22rpx;
-  color: #1677ff;
+  color: var(--brand);
   margin-top: -8rpx;
   margin-bottom: 16rpx;
   line-height: 1.6;
@@ -160,7 +269,7 @@ page {
 }
 .chip {
   background: #eef4ff;
-  color: #1677ff;
+  color: var(--brand);
   font-size: 26rpx;
   padding: 10rpx 24rpx;
   border-radius: 30rpx;
@@ -177,49 +286,39 @@ page {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: 12rpx 20rpx calc(12rpx + env(safe-area-inset-bottom));
   background: #fff;
   box-shadow: 0 -4rpx 16rpx rgba(0, 0, 0, 0.06);
 }
 .footer-row {
   display: flex;
-  gap: 16rpx;
+  gap: 12rpx;
 }
-.edit-btn,
-.move-btn {
-  flex: 1;
-  height: 92rpx;
-  line-height: 88rpx;
-  background: #fff;
-  border-radius: 48rpx;
-  font-size: 28rpx;
+/* 展示态操作栏：四钮等宽，短文案 + 单行不截断 */
+.foot-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 88rpx;
+  line-height: 84rpx;
+  padding: 0;
+  border-radius: 44rpx;
+  font-size: 24rpx;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
   box-sizing: border-box;
-  padding: 0 16rpx;
 }
-.edit-btn {
-  color: #1677ff;
-  border: 2rpx solid #1677ff;
+.foot-btn-ghost {
+  background: #fff;
+  color: #555;
+  border: 2rpx solid #e3e6ea;
 }
-.move-btn {
-  color: #e67e00;
-  border: 2rpx solid #e67e00;
-}
-.edit-btn::after,
-.move-btn::after {
+.foot-btn-primary {
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
+  color: #fff;
   border: none;
 }
-.nav-btn {
-  flex: 1.2;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
-  color: #fff;
-  border-radius: 48rpx;
-  font-size: 32rpx;
-  font-weight: 600;
-  height: 92rpx;
-  line-height: 92rpx;
-}
-.nav-btn::after {
+.foot-btn::after {
   border: none;
 }
 .btn-hover {
@@ -246,7 +345,7 @@ page {
   width: 28rpx;
   height: 28rpx;
   border: 4rpx solid rgba(22, 119, 255, 0.2);
-  border-top-color: #1677ff;
+  border-top-color: var(--brand);
   border-radius: 50%;
   animation: w-rotate 0.8s linear infinite;
 }
@@ -281,7 +380,7 @@ page {
 .w-refresh{
   flex-shrink: 0;
   font-size: 22rpx;
-  color: #1677ff;
+  color: var(--brand);
   background: rgba(22, 119, 255, 0.08);
   border: 2rpx solid rgba(22, 119, 255, 0.25);
   padding: 10rpx 22rpx;
@@ -313,7 +412,7 @@ page {
 }
 .w-idx{
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   background: #eef4ff;
   padding: 8rpx 18rpx;
   border-radius: 18rpx;
@@ -342,53 +441,12 @@ page {
   border: 2rpx solid rgba(153, 153, 153, 0.35);
   margin-right: 12rpx;
 }
-/* 保存时天气记录 */
-.w-snap{
-  background: #f0f7ff;
-  border: 2rpx solid rgba(22, 119, 255, 0.12);
-  border-radius: 16rpx;
-  padding: 20rpx 24rpx;
-}
-.w-snap-main{
-  display: flex;
-  align-items: center;
-}
-.w-snap-emoji{
-  flex-shrink: 0;
-  font-size: 56rpx;
-  margin-right: 20rpx;
-}
-.w-snap-info{
-  flex: 1;
-  min-width: 0;
-}
-.w-snap-temp{
-  font-size: 36rpx;
-  font-weight: 800;
-  color: #222;
-  line-height: 1.2;
-}
-.w-snap-text{
-  font-size: 24rpx;
-  color: #666;
-  margin-top: 4rpx;
-}
-.w-snap-place{
-  font-size: 22rpx;
-  color: #1677ff;
-  margin-top: 4rpx;
-}
-.w-snap-time{
-  font-size: 22rpx;
-  color: #8a8f99;
-  margin-top: 12rpx;
-}
 /* ==================== 编辑模式 ==================== */
 /* 编辑状态提示条 */
 .edit-banner{
   background: #eef4ff;
   border-bottom: 2rpx solid rgba(22, 119, 255, 0.15);
-  color: #1677ff;
+  color: var(--brand);
   font-size: 26rpx;
   padding: 18rpx 28rpx;
   text-align: center;
@@ -399,7 +457,7 @@ page {
   border-radius: 24rpx;
   padding: 8rpx 24rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-card);
 }
 .form-item{
   padding: 26rpx 0;
@@ -504,14 +562,14 @@ page {
 }
 .form-card .tag-active{
   background: rgba(22, 119, 255, 0.08);
-  color: #1677ff;
-  border-color: #1677ff;
+  color: var(--brand);
+  border-color: var(--brand);
   font-weight: 600;
 }
 /* 编辑态已选鱼种 chips */
 .fish-chip{
   background: rgba(22, 119, 255, 0.1);
-  color: #1677ff;
+  color: var(--brand);
   font-size: 26rpx;
   padding: 8rpx 20rpx;
   border-radius: 30rpx;
@@ -575,7 +633,7 @@ page {
   color: #333;
 }
 .fish-option-active{
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 600;
 }
 .check{
@@ -590,14 +648,14 @@ page {
   box-sizing: border-box;
 }
 .fish-option-active .check{
-  background: #1677ff;
-  border-color: #1677ff;
+  background: var(--brand);
+  border-color: var(--brand);
 }
 .panel-footer{
   margin-top: 24rpx;
 }
 .panel-btn{
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   border-radius: 48rpx;
   font-size: 32rpx;
@@ -632,119 +690,46 @@ page {
   height: 300rpx;
   display: block;
 }
-.map-preview-footer{
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16rpx 24rpx;
-  background: rgba(22, 119, 255, 0.06);
-}
 .map-preview-btn{
   font-size: 26rpx;
   color: #fff;
-  background: #1677ff;
+  background: var(--brand);
   border-radius: 30rpx;
   padding: 8rpx 28rpx;
 }
-/* 自定义地图选点弹层 */
-.map-mask{
-  position: fixed;
-  left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 200;
-}
-.map-picker-panel{
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-}
-.map-picker-header{
+/* 已选位置信息（wx.chooseLocation 回填：地点名 + 详细地址） */
+.map-picked{
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 24rpx 32rpx;
-  background: #fff;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
-}
-.map-picker-close{
-  font-size: 44rpx;
-  color: #999;
-  padding: 0 8rpx;
-}
-.map-search{
-  display: flex;
-  align-items: center;
+  gap: 16rpx;
   padding: 16rpx 24rpx;
-  background: #fff;
-  border-bottom: 1rpx solid #f2f3f5;
+  background: rgba(22, 119, 255, 0.06);
 }
-.map-search-input{
+.map-picked-main{
   flex: 1;
-  background: #f5f6f8;
-  border-radius: 40rpx;
-  height: 72rpx;
-  padding: 0 28rpx;
+  min-width: 0;
+}
+.map-picked-name{
   font-size: 28rpx;
-}
-.map-search-btn{
-  flex-shrink: 0;
-  margin-left: 16rpx;
-  background: #1677ff;
-  color: #fff;
-  font-size: 26rpx;
-  padding: 12rpx 30rpx;
-  border-radius: 40rpx;
-}
-.map-search-list{
-  max-height: 360rpx;
-  background: #fff;
-  border-bottom: 1rpx solid #f2f3f5;
-  box-sizing: border-box;
-}
-.map-search-item{
-  padding: 20rpx 28rpx;
-  border-bottom: 1rpx solid #f2f3f5;
-}
-.map-search-item:active{
-  background: #f5f6f8;
-}
-.map-search-title{
-  font-size: 28rpx;
-  color: #333;
   font-weight: 600;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.map-search-addr{
+.map-picked-addr{
+  font-size: 24rpx;
+  color: #888;
+  margin-top: 4rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-picker-sub{
   font-size: 24rpx;
   color: #999;
-  margin-top: 6rpx;
-}
-.map-full{
-  flex: 1;
-  width: 100%;
-}
-.map-picker-footer{
-  padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
-  background: #fff;
-}
-.map-picker-confirm{
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
-  color: #fff;
-  border-radius: 48rpx;
-  font-size: 32rpx;
-  font-weight: 600;
-  height: 88rpx;
-  line-height: 88rpx;
-}
-.map-picker-confirm::after{
-  border: none;
+  margin-top: 4rpx;
 }
 /* 实拍图片 */
 .img-grid{
@@ -804,12 +789,15 @@ page {
 /* 编辑态底部按钮：取消 / 保存修改 */
 .cancel-btn,
 .save-btn{
-  flex: 1;
-  height: 92rpx;
-  line-height: 88rpx;
-  border-radius: 48rpx;
-  font-size: 32rpx;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 88rpx;
+  line-height: 84rpx;
+  border-radius: 44rpx;
+  font-size: 28rpx;
   font-weight: 600;
+  padding: 0;
+  white-space: nowrap;
   box-sizing: border-box;
 }
 .cancel-btn{
@@ -818,7 +806,7 @@ page {
   border: 2rpx solid #d9dce1;
 }
 .save-btn{
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
 }
 .cancel-btn::after,
@@ -874,26 +862,122 @@ page {
 }
 
 /* 最近渔获与鱼种统计 */
-.catch-summary {
-  font-size: 24rpx;
+.catch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.catch-range {
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.catch-stats {
+  display: flex;
+  align-items: baseline;
+  margin-top: 12rpx;
+}
+.catch-stat {
+  display: flex;
+  align-items: baseline;
+}
+.catch-stat-num {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #222;
+  line-height: 1.1;
+}
+.catch-stat-unit {
+  font-size: 22rpx;
   color: #666;
-  margin-bottom: 16rpx;
+  margin-left: 6rpx;
+}
+.catch-stat-dot {
+  font-size: 22rpx;
+  color: #c9cdd4;
+  margin: 0 14rpx;
+}
+.catch-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 2rpx solid #f2f3f5;
+}
+.catch-subtitle {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #666;
+}
+.catch-all {
+  font-size: 24rpx;
+  color: var(--brand);
 }
 .catch-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 18rpx 0;
-  border-top: 2rpx solid #f2f3f5;
+  padding: 16rpx 0;
+  border-top: 2rpx solid #f7f8fa;
 }
 .catch-item:first-of-type {
   border-top: none;
+}
+.catch-item-hover {
+  background: #fafbfc;
+}
+.catch-thumb-wrap {
+  position: relative;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 12rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  margin-right: 16rpx;
+  background: #f2f3f5;
+}
+.catch-thumb {
+  width: 100%;
+  height: 100%;
+}
+.catch-thumb-more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 8rpx;
+  font-size: 18rpx;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-top-left-radius: 8rpx;
+}
+.catch-icon-wrap {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 12rpx;
+  background: #f7f8fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 16rpx;
+}
+.catch-icon-img {
+  width: 56rpx;
+  height: 56rpx;
+  opacity: 0.65;
+}
+.catch-icon-emoji {
+  font-size: 40rpx;
+  opacity: 0.55;
 }
 .catch-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+.catch-line {
+  display: flex;
+  align-items: center;
 }
 .catch-fish {
   font-size: 28rpx;
@@ -903,14 +987,14 @@ page {
 .catch-sub {
   font-size: 22rpx;
   color: #8a8f99;
-  margin-top: 4rpx;
+  margin-top: 6rpx;
 }
 .catch-tag {
   flex-shrink: 0;
   font-size: 20rpx;
   padding: 2rpx 14rpx;
   border-radius: 18rpx;
-  margin-left: 16rpx;
+  margin-left: 12rpx;
 }
 .catch-tag-release {
   color: #0a7a46;
@@ -919,6 +1003,12 @@ page {
 .catch-tag-keep {
   color: #b06a30;
   background: rgba(176, 106, 48, 0.1);
+}
+.catch-chevron {
+  flex-shrink: 0;
+  font-size: 32rpx;
+  color: #c9cdd4;
+  margin-left: 8rpx;
 }
 .catch-empty {
   font-size: 26rpx;
@@ -937,22 +1027,208 @@ page {
   text-align: center;
   font-size: 26rpx;
   font-weight: 600;
-  color: #1677ff;
+  color: var(--brand);
   background: rgba(22, 119, 255, 0.08);
   border-radius: 40rpx;
   padding: 16rpx 0;
 }
-.catch-btn {
-  flex: 1;
-  height: 92rpx;
-  line-height: 92rpx;
+
+/* 单条渔获弹层 */
+.catch-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 900;
+}
+.catch-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
   background: #fff;
-  color: #1677ff;
-  border: 2rpx solid #1677ff;
-  border-radius: 48rpx;
+  border-radius: 28rpx 28rpx 0 0;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  animation: catchSheetUp 0.22s ease-out;
+}
+@keyframes catchSheetUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.catch-grabber {
+  width: 64rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background: #e5e6eb;
+  margin: 14rpx auto 4rpx;
+}
+.catch-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10rpx;
+}
+.catch-sheet-title-wrap {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.catch-sheet-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #222;
+}
+.catch-sheet-close {
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 52rpx;
+  text-align: center;
+  font-size: 38rpx;
+  color: #8a8f99;
+  flex-shrink: 0;
+}
+.catch-sheet-time {
+  font-size: 24rpx;
+  color: #8a8f99;
+  margin-top: 6rpx;
+}
+.catch-sheet-body {
+  flex: 1;
+  min-height: 0;
+  max-height: 52vh;
+  margin-top: 18rpx;
+}
+.catch-sheet-photos {
+  white-space: nowrap;
+  margin-bottom: 18rpx;
+}
+.catch-sheet-photo {
+  display: inline-block;
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 16rpx;
+  margin-right: 12rpx;
+  background: #f2f3f5;
+}
+.catch-spec-grid {
+  display: flex;
+  flex-wrap: wrap;
+  background: #f7f8fa;
+  border-radius: 16rpx;
+  padding: 8rpx 0;
+}
+.catch-spec-cell {
+  width: 50%;
+  box-sizing: border-box;
+  padding: 12rpx 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.catch-spec-label {
+  font-size: 24rpx;
+  color: #8a8f99;
+}
+.catch-spec-value {
+  max-width: 70%;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #222;
+  text-align: right;
+}
+.catch-remark {
+  margin-top: 18rpx;
+}
+.catch-remark-label {
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.catch-remark-text {
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.6;
+  margin-top: 6rpx;
+}
+.catch-point-row {
+  display: flex;
+  align-items: center;
+  margin-top: 18rpx;
+  padding: 18rpx;
+  background: #f7f8fa;
+  border-radius: 16rpx;
+}
+.catch-point-hover {
+  background: #f2f3f5;
+}
+.catch-point-icon {
+  margin-right: 12rpx;
+}
+.catch-point-main {
+  flex: 1;
+  min-width: 0;
+}
+.catch-point-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #222;
+}
+.catch-point-addr {
+  font-size: 22rpx;
+  color: #8a8f99;
+  margin-top: 4rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catch-point-go {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--brand);
+  margin-left: 12rpx;
+}
+.catch-sheet-actions {
+  display: flex;
+  margin-top: 16rpx;
+}
+.catch-act {
+  flex: 1;
+  text-align: center;
+  padding: 16rpx 0;
+  border-radius: 40rpx;
+  font-size: 26rpx;
+  color: #444;
+  background: #f2f3f5;
+}
+.catch-act + .catch-act {
+  margin-left: 16rpx;
+}
+.catch-act-danger {
+  color: #e64340;
+  background: rgba(230, 67, 64, 0.08);
+}
+.catch-sheet-footer {
+  margin-top: 16rpx;
+}
+.catch-sheet-primary {
+  text-align: center;
+  padding: 22rpx 0;
+  border-radius: 44rpx;
   font-size: 28rpx;
   font-weight: 600;
+  color: #fff;
+  background: var(--brand);
 }
-.catch-btn::after {
-  border: none;
+.catch-sheet-cancel {
+  text-align: center;
+  padding: 18rpx 0 4rpx;
+  font-size: 26rpx;
+  color: #8a8f99;
 }
+

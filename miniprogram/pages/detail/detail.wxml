@@ -20,49 +20,33 @@
 
   <!-- ==================== 只读模式 ==================== -->
   <view wx:if="{{!isEdit}}" class="content">
-    <!-- 标题 -->
+    <!-- 标题：名称 + 距离/状态，紧接着主标签行 -->
     <view class="head">
-      <view class="head-left">
+      <view class="head-row">
         <view class="name">{{info.name}}</view>
-        <view class="record" wx:if="{{info.creatorShort}}">录入人：{{info.creatorShort}}</view>
+        <view class="tag tag-invalid" wx:if="{{info.invalid}}">已作废</view>
       </view>
-      <view class="tag tag-invalid" wx:if="{{info.invalid}}">已作废</view>
-      <view class="tag {{info.tagClass}}">{{info.feeType}}</view>
+      <view class="head-sub">
+        <text wx:if="{{distance}}">距我 {{distance}}</text>
+        <text class="head-dot" wx:if="{{distance && info.creatorShort}}">·</text>
+        <text wx:if="{{info.creatorShort}}">录入人 {{info.creatorShort}}</text>
+      </view>
+      <view class="primary-tags" wx:if="{{info.feeType || info.waterType}}">
+        <text class="primary-tag" wx:if="{{info.feeType}}">{{info.feeType}}</text>
+        <text class="primary-tag" wx:if="{{info.waterType}}">{{info.waterType}}</text>
+      </view>
     </view>
 
-    <!-- 基础信息 -->
-    <view class="card">
-      <view class="row" wx:if="{{distance}}">
-        <text class="row-label">📍 距离我的位置</text>
-        <text class="row-value dist-value">{{distance}}</text>
+    <!-- 位置通栏胶囊（整条可点 → wx.openLocation） + 辅助信息胶囊 -->
+    <view class="card info-card">
+      <view class="loc-chip" hover-class="loc-hover" bindtap="openNav">
+        <text class="loc-icon">📍</text>
+        <text class="loc-text">{{locText}}</text>
+        <text class="loc-action">导航 ›</text>
       </view>
-      <view class="row">
-        <text class="row-label">🌊 水域类型</text>
-        <text class="row-value">{{info.waterType || '未填写'}}</text>
-      </view>
-      <view class="row">
-        <text class="row-label">📏 水深</text>
-        <text class="row-value">{{info.depth ? info.depth + 'm' : '未填写'}}</text>
-      </view>
-      <view class="row">
-        <text class="row-label">🕐 作钓时间</text>
-        <text class="row-value">{{info.fishTime || '未填写'}}</text>
-      </view>
-      <view class="row">
-        <text class="row-label">🪱 饵料</text>
-        <text class="row-value">{{info.bait || '未填写'}}</text>
-      </view>
-      <view class="row">
-        <text class="row-label">🌊 水位</text>
-        <text class="row-value">{{info.waterLevel || '未填写'}}</text>
-      </view>
-      <view class="row">
-        <text class="row-label">🌬️ 风浪</text>
-        <text class="row-value">{{info.windWave || '未填写'}}</text>
-      </view>
-      <view class="row">
-        <text class="row-label">🅿️ 停车情况</text>
-        <text class="row-value">{{info.park || '未填写'}}</text>
+      <view class="meta-chips {{metaExpanded ? 'meta-chips-expanded' : ''}}" wx:if="{{metaChips.length}}">
+        <text class="meta-chip" wx:for="{{metaChips}}" wx:key="*this">{{item}}</text>
+        <text class="meta-more" wx:if="{{metaMoreCount > 0 || metaExpanded}}" bindtap="toggleMeta">{{metaExpanded ? '收起' : '+' + metaMoreCount + ' 更多'}}</text>
       </view>
     </view>
 
@@ -104,14 +88,6 @@
       </block>
     </view>
 
-    <!-- 目标鱼种 -->
-    <view class="card" wx:if="{{info.fish && info.fish.length}}">
-      <view class="card-title">🎣 目标鱼种</view>
-      <view class="fish-chips">
-        <view class="chip" wx:for="{{info.fish}}" wx:key="*this">{{item}}</view>
-      </view>
-    </view>
-
     <!-- AI 钓点分析入口 -->
     <view class="ai-entry-card" bindtap="goPointAnalysis" wx:if="{{!isEdit}}" hover-class="ai-entry-hover">
       <view class="ai-entry-left">
@@ -134,40 +110,105 @@
 
     <!-- 最近渔获与鱼种统计（最近90天，鱼获↔钓点闭环前置展示） -->
     <view class="card" wx:if="{{catchStats}}">
-      <view class="card-title">🧺 最近渔获</view>
+      <view class="catch-head">
+        <view class="card-title">🧺 最近渔获</view>
+        <view class="catch-range">近 90 天</view>
+      </view>
       <block wx:if="{{catchStats.recordCount > 0}}">
-        <view class="catch-summary">近90天 {{catchStats.recordCount}} 次记录 · 共 {{catchStats.totalCount}} 条 · 放流 {{catchStats.releaseCount}} 条</view>
+        <view class="catch-stats">
+          <view class="catch-stat"><text class="catch-stat-num">{{catchStats.recordCount}}</text><text class="catch-stat-unit">次</text></view>
+          <view class="catch-stat-dot">·</view>
+          <view class="catch-stat"><text class="catch-stat-num">{{catchStats.totalCount}}</text><text class="catch-stat-unit">条</text></view>
+          <view class="catch-stat-dot">·</view>
+          <view class="catch-stat"><text class="catch-stat-num">{{catchStats.releaseCount}}</text><text class="catch-stat-unit">条放流</text></view>
+        </view>
         <view class="fish-chips" wx:if="{{catchStats.species.length}}">
           <view class="chip" wx:for="{{catchStats.species}}" wx:key="name">{{item.name}} ×{{item.count}}</view>
         </view>
-        <view class="catch-item" wx:for="{{catchStats.recent}}" wx:key="_id">
-          <view class="catch-main">
-            <text class="catch-fish">{{item.fishName}} ×{{item.count}}</text>
-            <text class="catch-sub">{{item.caughtAtText}}<text wx:if="{{item.anglerName}}"> · {{item.anglerName}}</text><text wx:if="{{item.lengthCm}}"> · {{item.lengthCm}}cm</text></text>
+        <view class="catch-subhead">
+          <view class="catch-subtitle">最近 {{catchStats.recent.length}} 次</view>
+          <view class="catch-all" bindtap="goPointFishLogs">全部 ›</view>
+        </view>
+        <view class="catch-item" wx:for="{{catchStats.recent}}" wx:key="_id" data-index="{{index}}" bindtap="openCatchSheet" hover-class="catch-item-hover">
+          <view class="catch-thumb-wrap" wx:if="{{item.photos.length}}">
+            <image class="catch-thumb" src="{{item.photos[0]}}" mode="aspectFill"></image>
+            <view class="catch-thumb-more" wx:if="{{item.photoMore}}">+{{item.photoMore}}</view>
           </view>
-          <view class="catch-tag {{item.isReleased ? 'catch-tag-release' : 'catch-tag-keep'}}">{{item.isReleased ? '放流' : '带走'}}</view>
+          <view class="catch-icon-wrap" wx:else>
+            <image wx:if="{{item.icon}}" class="catch-icon-img" src="{{item.icon}}" mode="aspectFit"></image>
+            <text wx:else class="catch-icon-emoji">{{item.iconEmoji}}</text>
+          </view>
+          <view class="catch-main">
+            <view class="catch-line">
+              <text class="catch-fish">{{item.fishName}} ×{{item.count}}</text>
+              <text class="catch-tag {{item.tagClass}}">{{item.releaseLabel}}</text>
+            </view>
+            <view class="catch-sub">{{item.caughtAtText}}<text wx:if="{{item.anglerName}}"> · {{item.anglerName}}</text><text wx:if="{{item.lengthCm}}"> · {{item.lengthCm}}cm</text></view>
+          </view>
+          <view class="catch-chevron">›</view>
         </view>
       </block>
       <block wx:else>
-        <view class="catch-empty">该钓点近90天暂无渔获记录</view>
+        <view class="catch-empty">近 90 天还没有渔获记录</view>
         <view class="catch-empty-sub">在此钓点上鱼后记一笔，会自动汇总到这里</view>
       </block>
       <view class="catch-add" bindtap="goAddCatch" hover-class="btn-hover">🎣 在此钓点记录渔获</view>
     </view>
 
-    <!-- 保存时天气记录（新增钓点时自动存入） -->
-    <view class="card" wx:if="{{info.weatherSnap}}">
-      <view class="card-title">🌤 保存时天气记录</view>
-      <view class="w-snap">
-        <view class="w-snap-main">
-          <view class="w-snap-emoji">{{info.weatherSnapEmoji}}</view>
-          <view class="w-snap-info">
-            <view class="w-snap-temp">{{info.weatherSnap.temp || '--'}}°</view>
-            <view class="w-snap-text">{{info.weatherSnap.text || '--'}} · {{info.weatherSnap.windDir || ''}}{{info.weatherSnap.windScale || ''}} · 湿度{{info.weatherSnap.humidity || '--'}}</view>
-            <view class="w-snap-place" wx:if="{{info.weatherSnap.place}}">📍 {{info.weatherSnap.place}}</view>
+    <!-- 单条渔获弹层：该次记录全部字段 + 照片 -->
+    <view class="catch-mask" wx:if="{{catchSheetOpen}}" bindtap="closeCatchSheet"></view>
+    <view class="catch-sheet" wx:if="{{catchSheetOpen}}">
+      <view class="catch-grabber"></view>
+      <view class="catch-sheet-head">
+        <view class="catch-sheet-title-wrap">
+          <text class="catch-sheet-title">{{catchActive.fishName}} ×{{catchActive.count}}</text>
+          <text class="catch-tag {{catchActive.tagClass}}">{{catchActive.releaseLabel}}</text>
+        </view>
+        <view class="catch-sheet-close" bindtap="closeCatchSheet">×</view>
+      </view>
+      <view class="catch-sheet-time">{{catchActive.caughtAtFullText}}<text wx:if="{{catchActive.anglerName}}"> · {{catchActive.anglerName}}</text></view>
+      <scroll-view scroll-y class="catch-sheet-body">
+        <scroll-view scroll-x class="catch-sheet-photos" wx:if="{{catchActive.photos.length}}" enhanced show-scrollbar="{{false}}">
+          <image class="catch-sheet-photo" wx:for="{{catchActive.photos}}" wx:key="*this" src="{{item}}" mode="aspectFill" data-current="{{item}}" bindtap="previewCatchPhoto"></image>
+        </scroll-view>
+        <view class="catch-spec-grid">
+          <view class="catch-spec-cell">
+            <view class="catch-spec-label">体长</view>
+            <view class="catch-spec-value">{{catchActive.lengthCm ? catchActive.lengthCm + ' cm' : '未填写'}}</view>
+          </view>
+          <view class="catch-spec-cell">
+            <view class="catch-spec-label">饵料</view>
+            <view class="catch-spec-value">{{catchActive.bait || '未填写'}}</view>
+          </view>
+          <view class="catch-spec-cell">
+            <view class="catch-spec-label">放流</view>
+            <view class="catch-spec-value">{{catchActive.releasedCount}} 条</view>
+          </view>
+          <view class="catch-spec-cell">
+            <view class="catch-spec-label">带走</view>
+            <view class="catch-spec-value">{{catchActive.keepCount}} 条</view>
           </view>
         </view>
-        <view class="w-snap-time" wx:if="{{info.weatherSnap.updateTime}}">记录于 {{info.weatherSnap.updateTime}}</view>
+        <view class="catch-remark" wx:if="{{catchActive.remark}}">
+          <view class="catch-remark-label">这一竿的备注</view>
+          <view class="catch-remark-text">{{catchActive.remark}}</view>
+        </view>
+        <view class="catch-point-row" bindtap="openNav" hover-class="catch-point-hover">
+          <text class="catch-point-icon">📍</text>
+          <view class="catch-point-main">
+            <view class="catch-point-name">{{info.name}}</view>
+            <view class="catch-point-addr">{{info.placeName || info.address || locText}}</view>
+          </view>
+          <text class="catch-point-go">导航 ›</text>
+        </view>
+      </scroll-view>
+      <view class="catch-sheet-actions" wx:if="{{catchActive.isMine}}">
+        <view class="catch-act" bindtap="editCatch">编辑</view>
+        <view class="catch-act catch-act-danger" bindtap="deleteCatch">删除</view>
+      </view>
+      <view class="catch-sheet-footer">
+        <view class="catch-sheet-primary" bindtap="goPointFishLogs">查看该钓点全部渔获</view>
+        <view class="catch-sheet-cancel" bindtap="closeCatchSheet">关闭</view>
       </view>
     </view>
 
@@ -324,12 +365,19 @@
         </view>
         <view wx:if="{{form.longitude}}" class="map-preview-wrap" bindtap="selectMapPoint">
           <map class="map-preview" latitude="{{form.latitude}}" longitude="{{form.longitude}}" scale="15" markers="{{mapMarkers}}"/>
-          <view class="map-preview-footer">
+          <view class="map-picked">
+            <view class="map-picked-main">
+              <view class="map-picked-name">{{form.placeName || '已选位置'}}</view>
+              <view class="map-picked-addr" wx:if="{{form.address}}">{{form.address}}</view>
+            </view>
             <view class="map-preview-btn">重新选点</view>
           </view>
         </view>
         <view wx:else class="map-picker" bindtap="selectMapPoint">
-          <view class="map-picker-title">点击在地图上选取位置</view>
+          <view>
+            <view class="map-picker-title">点击选择钓点位置</view>
+            <view class="map-picker-sub">微信地图选点，支持搜索地名、拖动微调</view>
+          </view>
         </view>
       </view>
 
@@ -362,10 +410,10 @@
       <button bindtap="saveEdit" class="save-btn" hover-class="btn-hover" loading="{{saving}}" disabled="{{saving}}">保存修改</button>
     </view>
     <view class="footer-row" wx:else>
-      <button wx:if="{{info.canEdit}}" bindtap="startEdit" class="edit-btn" hover-class="btn-hover">✏️ 编辑</button>
-      <button wx:if="{{info.canEdit && !info.teamId}}" bindtap="moveToTeam" class="move-btn" hover-class="btn-hover">📦 移到团队</button>
-      <button bindtap="goAddCatch" class="catch-btn" hover-class="btn-hover">🎣 记录渔获</button>
-      <button bindtap="openNav" class="nav-btn" hover-class="btn-hover">📍 立即导航前往</button>
+      <button wx:if="{{info.canEdit}}" bindtap="startEdit" class="foot-btn foot-btn-ghost" hover-class="btn-hover">编辑</button>
+      <button wx:if="{{info.canEdit && !info.teamId}}" bindtap="moveToTeam" class="foot-btn foot-btn-ghost" hover-class="btn-hover">移团队</button>
+      <button bindtap="goAddCatch" class="foot-btn foot-btn-ghost" hover-class="btn-hover">记录渔获</button>
+      <button bindtap="openNav" class="foot-btn foot-btn-primary" hover-class="btn-hover">导航</button>
     </view>
   </view>
 
@@ -387,30 +435,5 @@
     </view>
   </view>
 
-  <!-- 自定义地图选点弹层：搜索 + 点击地图/十字选点 -->
-  <view class="map-mask" wx:if="{{showMapPicker}}">
-    <view class="map-picker-panel">
-      <view class="map-picker-header">
-        <text class="map-picker-title">搜索并在地图上选点</text>
-        <text class="map-picker-close" bindtap="closeMapPicker">×</text>
-      </view>
-      <!-- 搜索 -->
-      <view class="map-search">
-        <input class="map-search-input" placeholder="搜索地点，如：朝阳公园" value="{{searchKeyword}}" confirm-type="search" bindinput="onSearchInput" bindconfirm="searchPlaces" placeholder-class="placeholder"/>
-        <view class="map-search-btn" bindtap="searchPlaces">搜索</view>
-      </view>
-      <!-- 搜索结果 -->
-      <scroll-view wx:if="{{searchResults.length}}" scroll-y class="map-search-list">
-        <view class="map-search-item" wx:for="{{searchResults}}" wx:key="id" data-index="{{index}}" bindtap="onResultTap">
-          <view class="map-search-title">{{item.title}}</view>
-          <view class="map-search-addr">{{item.address}}</view>
-        </view>
-      </scroll-view>
-      <map class="map-full" latitude="{{pickerLat}}" longitude="{{pickerLng}}" scale="15" markers="{{mapMarkers}}" show-location bindtap="onMapTap"/>
-      <view class="map-picker-footer">
-        <button class="map-picker-confirm" hover-class="btn-hover" bindtap="confirmMapPick">确定选点</button>
-      </view>
-    </view>
-  </view>
 </view>
 <view wx:else class="loading">加载中...</view>
