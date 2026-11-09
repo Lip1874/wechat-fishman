@@ -189,6 +189,11 @@ function listFishCatches(data = {}) {
   return call('fishLogService', Object.assign({ action: 'list' }, data))
 }
 
+// 电子鱼缸：只读派生聚合（入缸鱼列表 / 徽标总数）
+function listFishTank(data = {}) {
+  return call('fishLogService', Object.assign({ action: 'listTank' }, data))
+}
+
 function getFishSummary(month) {
   const data = { action: 'summary' }
   if (month) data.month = month
@@ -205,12 +210,22 @@ function saveFishCatch(payload, id) {
   return call('fishLogService', { action: 'save', id: id || '', data: payload })
 }
 
+// 单条记录详情（仅本人；编辑回填用）
+function getFishCatchDetail(id) {
+  return call('fishLogService', { action: 'detail', id })
+}
+
 function removeFishCatch(id) {
   return call('fishLogService', { action: 'remove', id })
 }
 
-function quickAddFishCatch(fishName, count) {
-  return call('fishLogService', { action: 'quickAdd', fishName, count })
+function quickAddFishCatch(fishName, count, extra = {}) {
+  return call('fishLogService', { action: 'quickAdd', fishName, count, ...extra })
+}
+
+// 照片上传后单独绑定到已落库的记录（失败重试也走这里）
+function attachFishPhotos(id, photos) {
+  return call('fishLogService', { action: 'attachPhotos', id, photos })
 }
 
 module.exports = {
@@ -232,9 +247,12 @@ module.exports = {
   ensureLogin,
   // 鱼护相关接口
   listFishCatches,
+  listFishTank,
   getFishSummary,
   getFishPointStats,
   saveFishCatch,
+  getFishCatchDetail,
   removeFishCatch,
-  quickAddFishCatch
+  quickAddFishCatch,
+  attachFishPhotos
 }
