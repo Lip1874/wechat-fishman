@@ -219,13 +219,23 @@ async function createTrip(openid, event) {
 // ============ 2. getMyTrips ============
 async function getMyTrips(openid, event) {
   const status = safeString(event.status || '', 20)
+  const page = clampInt(event.page, 1, 1000, 1)
+  const pageSize = clampInt(event.pageSize, 1, 50, 10)
+  const skip = (page - 1) * pageSize
   const conds = [{ memberOpenids: openid }]
   if (status && STATUS_OPTIONS.indexOf(status) > -1) conds.push({ status })
   const where = conds.length === 1 ? conds[0] : _.and(conds)
-  const res = await db.collection(COLL).where(where).orderBy('tripDate', 'asc').limit(200).get()
+
+  // 同时取总数与当前页数据，用于前端判断是否还有下一页
+  const [countRes, res] = await Promise.all([
+    db.collection(COLL).where(where).count(),
+    db.collection(COLL).where(where).orderBy('tripDate', 'asc').skip(skip).limit(pageSize).get()
+  ])
+  const total = countRes.total || 0
 
   const trips = (res.data || []).map(t => ({
     tripId: t._id,
+    _id: t._id,
     tripName: t.tripName,
     tripDate: t.tripDate,
     tripTime: t.tripTime,
@@ -234,7 +244,13 @@ async function getMyTrips(openid, event) {
     status: t.status || 'planned',
     isCreator: t.creatorOpenid === openid
   }))
-  return ok({ trips })
+  return ok({
+    trips,
+    page,
+    pageSize,
+    total,
+    hasMore: skip + trips.length < total
+  })
 }
 
 // ============ 3. getTripDetail ============
@@ -436,8 +452,9 @@ async function suggestTrip(openid, event) {
       name: 'aiAnalysisService',
       data: { action: 'getFishAdvice', location: loc, date: dateStr }
     })
+    // aiAnalysisService 返回扁平结构（{code:0, advice, targetFish, ...}），无 data 包装
     if (res && res.result && res.result.code === 0) {
-      aiAdvice = res.result.data
+      aiAdvice = res.result
     }
   } catch (err) {
     console.error('[tripService] suggestTrip ai call error', err)

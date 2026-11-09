@@ -27,12 +27,9 @@ Page({
     showBackTop: false
   },
 
-  onLoad() {
-    this.loadList(true)
-  },
-
   onShow() {
-    // 每次显示都刷新（从 createTrip/tripDetail 返回时列表有变化）
+    // onShow 在 onLoad 之后必定触发，统一在这里加载，避免首次进入发两次请求。
+    // 从 createTrip/tripDetail 返回时也靠这里刷新列表
     this.loadList(true)
   },
 
