@@ -80,7 +80,9 @@
       <view class="fish-list">
         <view class="fish-item" wx:for="{{commonFish}}" wx:key="name" data-index="{{index}}" bindtap="onQuickTap">
           <view class="fish-circle" style="background: {{item.bg}}">
-            <view class="fish-glyph">
+            <image wx:if="{{item.icon}}" class="fish-icon" src="{{item.icon}}" mode="aspectFit"></image>
+            <text wx:elif="{{item.iconEmoji}}" class="fish-emoji">{{item.iconEmoji}}</text>
+            <view wx:else class="fish-glyph">
               <view class="fish-body" style="border-color: {{item.stroke}}"></view>
               <view class="fish-tail" style="border-color: {{item.stroke}}"></view>
             </view>
@@ -98,6 +100,7 @@
       <view class="recent-toggle">
         <view class="toggle-item {{viewKey==='list'?'toggle-active':''}}" data-key="list" bindtap="onViewChange">列表</view>
         <view class="toggle-item {{viewKey==='calendar'?'toggle-active':''}}" data-key="calendar" bindtap="onViewChange">日历</view>
+        <view class="toggle-item {{viewKey==='timeline'?'toggle-active':''}}" data-key="timeline" bindtap="onViewChange">时间线</view>
       </view>
     </view>
     <view class="recent-tabs">
@@ -106,11 +109,22 @@
       <view class="recent-tab {{rangeKey==='month'?'recent-tab-active':''}}" data-key="month" bindtap="onRangeChange">选中月</view>
     </view>
 
+    <!-- 钓点筛选（从钓点详情「查看该钓点全部渔获」进入时显示） -->
+    <view class="point-filter" wx:if="{{pointFilter}}">
+      <view class="point-filter-main">
+        <view class="point-filter-name">钓点筛选 · {{pointFilter.pointName}}</view>
+        <view class="point-filter-sub">仅显示我的记录</view>
+      </view>
+      <view class="point-filter-clear" bindtap="clearPointFilter">× 清除</view>
+    </view>
+
     <!-- 列表视图 -->
     <view class="recent-list" wx:if="{{viewKey==='list'}}">
-      <view class="record-item" wx:for="{{records}}" wx:key="_id">
+      <view class="record-item item-animate" wx:for="{{records}}" wx:key="_id" style="animation-delay: {{index * 0.05}}s;">
         <view class="record-main">
           <view class="record-fish">
+            <image wx:if="{{item.icon}}" class="record-fish-icon" src="{{item.icon}}" mode="aspectFit"></image>
+            <text wx:elif="{{item.iconEmoji}}" class="record-fish-icon record-fish-emoji">{{item.iconEmoji}}</text>
             <text class="record-fish-name">{{item.fishName}}</text>
             <text class="record-fish-count">×{{item.count}}</text>
           </view>
@@ -121,8 +135,22 @@
             <text class="record-dot" wx:if="{{item.pointName}}">·</text>
             <text class="record-point" wx:if="{{item.pointName}}">{{item.pointName}}</text>
           </view>
+          <view class="record-thumbs" wx:if="{{item.photos.length}}">
+            <image
+              class="record-thumb"
+              wx:for="{{item.thumbs}}"
+              wx:for-item="photo"
+              wx:key="*this"
+              src="{{photo}}"
+              mode="aspectFill"
+              data-id="{{item._id}}"
+              data-current="{{photo}}"
+              bindtap="onPreviewPhotos"
+            ></image>
+            <view class="record-thumb-more" wx:if="{{item.thumbMore}}">+{{item.thumbMore}}</view>
+          </view>
         </view>
-        <view class="record-tag {{item.isReleased ? 'tag-released' : 'tag-kept'}}">{{item.typeLabel}}</view>
+        <view class="record-tag {{item.tagClass}}">{{item.typeLabel}}</view>
         <view class="record-del" data-id="{{item._id}}" bindtap="onRecordDelete">×</view>
       </view>
       <view class="record-empty" wx:if="{{!recordsLoading && !records.length}}">
@@ -155,6 +183,65 @@
         <text>本月暂无鱼护记录</text>
       </view>
     </view>
+
+    <!-- 时间线视图：钓点 → 日期 → 记录 → 照片 -->
+    <view class="recent-timeline" wx:if="{{viewKey==='timeline'}}">
+      <view class="tl-point" wx:for="{{timelineGroups}}" wx:for-item="pg" wx:key="key">
+        <view class="tl-point-head">
+          <view class="tl-point-name">{{pg.pointName}}</view>
+          <view class="tl-point-meta">{{pg.recordCount}} 条记录 · {{pg.totalCount}} 条鱼 · 放流率 {{pg.releaseRate}}% · {{pg.photoCount}} 张照片</view>
+        </view>
+        <view class="tl-day" wx:for="{{pg.days}}" wx:for-item="day" wx:key="key">
+          <view class="tl-day-head">
+            <text class="tl-day-label">{{day.label}}</text>
+            <text class="tl-day-week">{{day.weekLabel}}</text>
+            <view class="tl-day-line"></view>
+          </view>
+          <view class="tl-records">
+            <view class="tl-rec item-animate" wx:for="{{day.records}}" wx:for-item="rec" wx:key="_id" style="animation-delay: {{index * 0.06}}s;">
+              <view class="tl-rec-top">
+                <image wx:if="{{rec.icon}}" class="tl-rec-icon" src="{{rec.icon}}" mode="aspectFit"></image>
+                <text wx:elif="{{rec.iconEmoji}}" class="tl-rec-icon tl-rec-emoji">{{rec.iconEmoji}}</text>
+                <text class="tl-rec-name">{{rec.fishName}}</text>
+                <text class="tl-rec-count">×{{rec.count}}</text>
+                <text class="record-tag {{rec.tagClass}}">{{rec.typeLabel}}</text>
+              </view>
+              <view class="tl-rec-when">
+                <text>{{rec.timeLabel}}</text>
+                <text wx:if="{{rec.bait}}"> · 饵料 {{rec.bait}}</text>
+                <text wx:if="{{rec.lengthCm}}"> · {{rec.lengthCm}}cm</text>
+              </view>
+              <view class="record-thumbs" wx:if="{{rec.photos.length}}">
+                <image
+                  class="record-thumb"
+                  wx:for="{{rec.thumbs}}"
+                  wx:for-item="photo"
+                  wx:key="*this"
+                  src="{{photo}}"
+                  mode="aspectFill"
+                  data-id="{{rec._id}}"
+                  data-current="{{photo}}"
+                  bindtap="onPreviewPhotos"
+                ></image>
+                <view class="record-thumb-more" wx:if="{{rec.thumbMore}}">+{{rec.thumbMore}}</view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="record-empty" wx:if="{{!recordsLoading && !timelineGroups.length}}">
+        <view class="empty-fish">
+          <view class="empty-fish-glyph">
+            <view class="fish-body" style="border-color: #c9cdd4"></view>
+            <view class="fish-tail" style="border-color: #c9cdd4"></view>
+          </view>
+        </view>
+        <view class="empty-text">暂无鱼护记录</view>
+        <view class="empty-btn" bindtap="onAddCatchTap">记录第一条</view>
+      </view>
+      <view class="record-loading" wx:if="{{recordsLoadingMore}}">加载中...</view>
+      <view class="record-end" wx:if="{{!hasMore && timelineGroups.length}}">已经到底了</view>
+    </view>
   </view>
 
   <!-- 空状态：未登录时引导 -->
@@ -173,9 +260,11 @@
     <view class="panel-body">
       <view class="quick-fish">
         <view class="quick-fish-circle" style="background: {{quickAddFish.bg}}">
-          <view class="fish-glyph">
-            <view class="fish-body" style="border-color: #5a8a30"></view>
-            <view class="fish-tail" style="border-color: #5a8a30"></view>
+          <image wx:if="{{quickAddFish.icon}}" class="quick-fish-icon" src="{{quickAddFish.icon}}" mode="aspectFit"></image>
+          <text wx:elif="{{quickAddFish.iconEmoji}}" class="quick-fish-emoji">{{quickAddFish.iconEmoji}}</text>
+          <view wx:else class="fish-glyph">
+            <view class="fish-body" style="border-color: {{quickAddFish.stroke}}"></view>
+            <view class="fish-tail" style="border-color: {{quickAddFish.stroke}}"></view>
           </view>
         </view>
         <view class="quick-fish-name">{{quickAddFish.name}}</view>

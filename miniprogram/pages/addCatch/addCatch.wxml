@@ -1,100 +1,145 @@
 <view class="page">
-  <!-- 添加鱼种 -->
-  <view class="section">
-    <view class="section-header">
-      <view class="section-title-row">
-        <text class="section-title">添加鱼种</text>
-        <text class="section-tag">仅自己可见</text>
-      </view>
-      <view class="section-sub">选鱼后填写数量等信息，再加入本次出勤</view>
+  <!-- 顶部标题 -->
+  <view class="hero">
+    <view class="hero-title">{{editing ? '编辑渔获' : '记录渔获'}}</view>
+    <view class="hero-sub">
+      <text>{{locationName || '本次出勤'}}</text>
+      <text class="hero-tag">仅自己可见</text>
     </view>
-    <scroll-view scroll-x class="fish-scroll" enhanced show-scrollbar="{{false}}">
-      <view class="fish-list">
-        <view class="fish-item {{fishIdx===index?'fish-active':''}}" wx:for="{{fishOptions}}" wx:key="name" data-index="{{index}}" bindtap="onFishTap">
-          <view class="fish-circle" style="background: {{item.bg}}">
-            <view class="fish-glyph">
-              <view class="fish-body" style="border-color: {{item.stroke}}"></view>
-              <view class="fish-tail" style="border-color: {{item.stroke}}"></view>
-            </view>
+  </view>
+
+  <!-- 上次保存后照片上传失败：可重试 -->
+  <view class="pending-banner" wx:if="{{pendingPhotoCount}}">
+    <view class="pending-main">
+      <view class="pending-title">有 {{pendingPhotoCount}} 张照片待同步</view>
+      <view class="pending-sub">记录已保存，照片上传失败不影响渔获数据</view>
+    </view>
+    <view class="pending-retry" bindtap="onRetryPendingPhotos">重试</view>
+  </view>
+
+  <!-- 选鱼入口（未选） -->
+  <view class="pick-card" wx:if="{{!selectedFish}}" bindtap="openFishSheet" hover-class="pick-card-hover">
+    <view class="pick-icon">
+      <view class="fish-glyph">
+        <view class="fish-body pick-fish-body"></view>
+        <view class="fish-tail pick-fish-tail"></view>
+      </view>
+    </view>
+    <view class="pick-main">
+      <view class="pick-title">选择鱼种</view>
+      <view class="pick-sub">常钓置顶 · 长按可直接快记 1 条</view>
+    </view>
+    <view class="pick-go">选择 ›</view>
+  </view>
+
+  <!-- 已选鱼种 -->
+  <view class="sel-card" wx:if="{{selectedFish}}">
+    <view class="sel-glyph" style="background: {{selectedFish.bg}}">
+      <image wx:if="{{selectedFish.icon}}" class="sel-fish-icon" src="{{selectedFish.icon}}" mode="aspectFit"></image>
+      <text wx:elif="{{selectedFish.iconEmoji}}" class="sel-fish-emoji">{{selectedFish.iconEmoji}}</text>
+      <view wx:else class="fish-glyph">
+        <view class="fish-body" style="border-color: {{selectedFish.stroke}}"></view>
+        <view class="fish-tail" style="border-color: {{selectedFish.stroke}}"></view>
+      </view>
+    </view>
+    <view class="sel-main">
+      <view class="sel-name">{{selectedFish.fullName}}</view>
+      <view class="sel-desc">{{selectedFish.tip}}</view>
+    </view>
+    <view class="sel-change" bindtap="openFishSheet">更换</view>
+  </view>
+
+  <!-- 表单（选鱼后常驻） -->
+  <block wx:if="{{selectedFish}}">
+    <view class="card">
+      <view class="row">
+        <view class="row-label">
+          <view class="row-title">数量</view>
+          <view class="row-sub">本次同鱼种共几条</view>
+        </view>
+        <view class="stepper">
+          <view class="step-btn" data-op="minus" bindtap="onCountChange">－</view>
+          <view class="step-num">{{count}}</view>
+          <view class="step-btn" data-op="plus" bindtap="onCountChange">＋</view>
+        </view>
+      </view>
+
+      <view class="row-block">
+        <view class="row-title">处理方式</view>
+        <view class="row-sub">支持部分放流，放流数会计入放流率</view>
+        <view class="mode-seg">
+          <view class="mode-item {{mode==='rel'?'mode-on':''}}" data-mode="rel" bindtap="onModeTap">全部放流</view>
+          <view class="mode-item {{mode==='keep'?'mode-on':''}}" data-mode="keep" bindtap="onModeTap">带走</view>
+          <view class="mode-item {{mode==='part'?'mode-on':''}}" data-mode="part" bindtap="onModeTap">部分</view>
+        </view>
+        <view class="partial-row" wx:if="{{mode==='part'}}">
+          <view class="partial-text">
+            放流 <text class="partial-rel">{{releasedCount}}</text> 条 · 带走 <text class="partial-keep">{{keptCount}}</text> 条
           </view>
-          <view class="fish-name">{{item.name}}</view>
-        </view>
-      </view>
-    </scroll-view>
-  </view>
-
-  <!-- 鱼种信息卡 -->
-  <view class="info-card">
-    <view class="info-glyph">
-      <view class="fish-circle info-fish-circle" style="background: {{fishOptions[fishIdx].bg}}">
-        <view class="fish-glyph">
-          <view class="fish-body" style="border-color: {{fishOptions[fishIdx].stroke}}"></view>
-          <view class="fish-tail" style="border-color: {{fishOptions[fishIdx].stroke}}"></view>
+          <view class="stepper stepper-small">
+            <view class="step-btn" data-op="minus" bindtap="onReleasedChange">－</view>
+            <view class="step-num">{{releasedCount}}</view>
+            <view class="step-btn" data-op="plus" bindtap="onReleasedChange">＋</view>
+          </view>
         </view>
       </view>
     </view>
-    <view class="info-main">
-      <view class="info-name">{{fishOptions[fishIdx].fullName}}</view>
-      <view class="info-desc">{{fishOptions[fishIdx].desc}}</view>
-      <view class="info-tip">{{fishOptions[fishIdx].tip}}</view>
-    </view>
-  </view>
 
-  <!-- 数量 -->
-  <view class="form-row">
-    <view class="form-label">
-      <view class="form-title">数量</view>
-      <view class="form-sub">本鱼种钓获多少条</view>
-    </view>
-    <view class="stepper">
-      <view class="step-btn" data-op="minus" bindtap="onCountChange">－</view>
-      <view class="step-num">{{count}}</view>
-      <view class="step-btn" data-op="plus" bindtap="onCountChange">＋</view>
-    </view>
-  </view>
+    <view class="card">
+      <view class="row">
+        <view class="row-label">
+          <view class="row-title">大约长度</view>
+          <view class="row-sub">选填</view>
+        </view>
+        <view class="stepper stepper-input">
+          <view class="step-btn" data-op="minus" bindtap="onLengthStep">－</view>
+          <input class="step-input" type="digit" value="{{lengthCm}}" placeholder="0" bindinput="onLengthInput" />
+          <text class="step-unit">cm</text>
+          <view class="step-btn" data-op="plus" bindtap="onLengthStep">＋</view>
+        </view>
+      </view>
 
-  <!-- 大约长度 -->
-  <view class="form-row">
-    <view class="form-label">
-      <view class="form-title">大约长度</view>
-      <view class="form-sub">可不填</view>
+      <view class="row-block">
+        <view class="row-title">使用的饵</view>
+        <view class="row-sub">选填，点击标签</view>
+        <view class="bait-chips">
+          <view class="bait-chip {{baitName===item?'bait-on':''}}" wx:for="{{baitOptions}}" wx:key="*this" data-name="{{item}}" bindtap="onBaitTap">{{item}}</view>
+        </view>
+      </view>
     </view>
-    <view class="stepper stepper-input">
-      <view class="step-btn" data-op="minus" data-field="length" bindtap="onLengthStep">－</view>
-      <input class="step-input" type="digit" value="{{lengthCm}}" placeholder="0" bindinput="onLengthInput" />
-      <text class="step-unit">cm</text>
-      <view class="step-btn" data-op="plus" data-field="length" bindtap="onLengthStep">＋</view>
-    </view>
-  </view>
 
-  <!-- 使用的饵 -->
-  <view class="form-row" bindtap="openBaitPanel">
-    <view class="form-label">
-      <view class="form-title">使用的饵</view>
-      <view class="form-sub">后续可统计真实中鱼率</view>
+    <view class="card">
+      <view class="photo-head">
+        <view>
+          <view class="row-title">渔获照片</view>
+          <view class="row-sub">选填 · 最多 {{maxPhotos}} 张</view>
+        </view>
+        <view class="photo-count">{{photoCount}}/{{maxPhotos}}</view>
+      </view>
+      <view class="photo-strip">
+        <view class="photo-item" wx:for="{{photos}}" wx:key="*this">
+          <image class="photo-thumb" src="{{item}}" mode="aspectFill" data-path="{{item}}" bindtap="onPhotoPreview"></image>
+          <view class="photo-del" data-index="{{index}}" catchtap="onPhotoRemove">×</view>
+        </view>
+        <view class="photo-add" wx:if="{{photoCount < maxPhotos}}" bindtap="onAddPhoto">
+          <view class="photo-add-icon">＋</view>
+          <view class="photo-add-text">拍摄 / 相册</view>
+        </view>
+      </view>
+      <view class="photo-tip">拍摄与相册同一入口；照片上传失败不会阻塞保存，会留在本地待重试。</view>
     </view>
-    <view class="form-value {{baitName?'':'form-placeholder'}}">
-      <text>{{baitName || '请选择'}}</text>
-      <text class="form-arrow">›</text>
-    </view>
-  </view>
+  </block>
 
-  <!-- 处理方式 -->
-  <view class="form-row" bindtap="openHandlingPanel">
-    <view class="form-label">
-      <view class="form-title">处理方式</view>
-      <view class="form-sub">记录放流或带走</view>
+  <!-- 快记说明 -->
+  <view class="tip-card">
+    <view class="tip-row">
+      <view>
+        <view class="row-title">快速记录</view>
+        <view class="row-sub">长按任意鱼种即可</view>
+      </view>
+      <view class="quick-badge">已快记 <text class="quick-badge-num">{{quickCount}}</text> 条</view>
     </view>
-    <view class="form-value">
-      <text class="handling-tag {{isReleased?'handling-released':'handling-kept'}}">{{handlingOptions[handlingIdx].label}}</text>
-      <text class="form-arrow">›</text>
-    </view>
-  </view>
-
-  <!-- 加入本次出勤 -->
-  <view class="add-trip-btn {{submitting?'add-trip-btn-disabled':''}}" bindtap="submit">
-    <text class="add-trip-icon">+</text>
-    <text>加入本次出勤</text>
+    <view class="tip-text">长按鱼种 → 直接按「1 条 · 放流」入库，适合连竿时使用；需要补照片或改数量再点进完整表单。</view>
   </view>
 
   <!-- 记录本次位置 -->
@@ -128,39 +173,105 @@
     </view>
   </view>
 
-  <!-- 底部占位，避免被固定栏遮挡（本页无固定栏，但保持安全距离） -->
   <view class="safe-bottom"></view>
 </view>
 
-<!-- 饵料选择面板 -->
-<view class="mask" wx:if="{{showBaitPanel}}" bindtap="closeBaitPanel"></view>
-<view class="panel {{showBaitPanel?'panel-show':''}}">
-  <view class="panel-header">
-    <text class="panel-title">选择使用的饵</text>
-    <text class="panel-close" bindtap="closeBaitPanel">×</text>
-  </view>
-  <scroll-view scroll-y class="panel-body">
-    <view class="panel-option {{baitIdx===index?'panel-option-active':''}}" wx:for="{{baitOptions}}" wx:key="*this" data-index="{{index}}" bindtap="onBaitTap">
-      <text>{{item}}</text>
-      <view class="panel-check">{{baitIdx===index?'✓':''}}</view>
-    </view>
-  </scroll-view>
+<!-- 已选鱼种时底部固定保存栏 -->
+<view class="submit-bar" wx:if="{{selectedFish}}">
+  <view class="submit-btn {{submitting?'submit-disabled':''}}" bindtap="submit">{{editing ? '保存修改' : '保存到本次出勤'}}</view>
 </view>
 
-<!-- 处理方式选择面板 -->
-<view class="mask" wx:if="{{showHandlingPanel}}" bindtap="closeHandlingPanel"></view>
-<view class="panel {{showHandlingPanel?'panel-show':''}}">
-  <view class="panel-header">
-    <text class="panel-title">选择处理方式</text>
-    <text class="panel-close" bindtap="closeHandlingPanel">×</text>
-  </view>
-  <scroll-view scroll-y class="panel-body">
-    <view class="panel-option handling-option {{handlingIdx===index?'panel-option-active':''}}" wx:for="{{handlingOptions}}" wx:key="value" data-index="{{index}}" bindtap="onHandlingTap">
-      <view class="handling-option-main">
-        <text class="handling-option-label">{{item.label}}</text>
-        <text class="handling-option-sub">{{item.sub}}</text>
-      </view>
-      <view class="panel-check">{{handlingIdx===index?'✓':''}}</view>
+<!-- ===== 选鱼浮层（底部半屏） ===== -->
+<view class="mask" wx:if="{{showFishSheet}}" bindtap="closeFishSheet"></view>
+<view class="fish-sheet {{showFishSheet?'fish-sheet-show':''}}">
+  <view class="sheet-head">
+    <view>
+      <view class="sheet-title">选择鱼种</view>
+      <view class="sheet-sub">常钓置顶 · 长按直接记 1 条放流</view>
     </view>
+    <view class="sheet-close" bindtap="closeFishSheet">×</view>
+  </view>
+
+  <scroll-view scroll-y class="sheet-body">
+    <!-- 一级：分类网格 -->
+    <block wx:if="{{!fishSearchMode}}">
+      <view class="search-entry" bindtap="openFishSearch">
+        <text class="search-ico">⌕</text>
+        <text class="search-placeholder">搜索鱼种 / 拼音 / 别名</text>
+        <text class="search-arrow">›</text>
+      </view>
+
+      <view class="fav-row" wx:if="{{favFish.length}}">
+        <view class="fav-label">常钓</view>
+        <view class="fav-chips">
+          <view class="fav-chip" wx:for="{{favFish}}" wx:key="name" data-name="{{item.name}}" bindtap="onFavFishTap">
+            <text class="fav-star">★</text>{{item.name}}
+          </view>
+        </view>
+      </view>
+
+      <view class="cat-tabs">
+        <view class="cat-tab {{fishCat===item.key?'cat-on':''}}" wx:for="{{fishCategories}}" wx:key="key" data-key="{{item.key}}" bindtap="onFishCatTap">{{item.label}}</view>
+      </view>
+
+      <view class="fish-grid">
+        <view
+          class="fish-cell {{selectedFish && selectedFish.name===item.name?'fish-cell-on':''}}"
+          wx:for="{{fishList}}"
+          wx:key="name"
+          data-name="{{item.name}}"
+          bindtap="onFishTap"
+          bindlongpress="onFishLongPress"
+        >
+          <view class="fish-cell-glyph" style="background: {{item.bg}}">
+            <image wx:if="{{item.icon}}" class="fish-icon" src="{{item.icon}}" mode="aspectFit"></image>
+            <text wx:elif="{{item.iconEmoji}}" class="fish-emoji">{{item.iconEmoji}}</text>
+            <view wx:else class="fish-glyph">
+              <view class="fish-body" style="border-color: {{item.stroke}}"></view>
+              <view class="fish-tail" style="border-color: {{item.stroke}}"></view>
+            </view>
+          </view>
+          <view class="fish-cell-name">{{item.name}}</view>
+          <view class="fish-cell-sub">{{item.fullName}}</view>
+          <view class="fish-cell-fav" wx:if="{{item.isFav}}">★</view>
+        </view>
+        <view class="fish-grid-empty" wx:if="{{!fishList.length}}">没有匹配的鱼种</view>
+      </view>
+
+      <view class="sheet-tip">点击选择 · 长按 = 1 条放流快记</view>
+    </block>
+
+    <!-- 二级：搜索 -->
+    <block wx:else>
+      <view class="search-bar">
+        <view class="search-back" bindtap="closeFishSearch">‹</view>
+        <input class="search-input" focus value="{{fishKeyword}}" placeholder="输入名称 / 拼音 / 别名" bindinput="onFishSearchInput" />
+        <view class="search-clear" wx:if="{{fishKeyword}}" bindtap="onFishSearchClear">×</view>
+      </view>
+      <view class="search-hint">支持拼音与别名，如：餐条、jiyu、qiaozui</view>
+      <view class="fish-grid">
+        <view
+          class="fish-cell {{selectedFish && selectedFish.name===item.name?'fish-cell-on':''}}"
+          wx:for="{{fishList}}"
+          wx:key="name"
+          data-name="{{item.name}}"
+          bindtap="onFishTap"
+          bindlongpress="onFishLongPress"
+        >
+          <view class="fish-cell-glyph" style="background: {{item.bg}}">
+            <image wx:if="{{item.icon}}" class="fish-icon" src="{{item.icon}}" mode="aspectFit"></image>
+            <text wx:elif="{{item.iconEmoji}}" class="fish-emoji">{{item.iconEmoji}}</text>
+            <view wx:else class="fish-glyph">
+              <view class="fish-body" style="border-color: {{item.stroke}}"></view>
+              <view class="fish-tail" style="border-color: {{item.stroke}}"></view>
+            </view>
+          </view>
+          <view class="fish-cell-name">{{item.name}}</view>
+          <view class="fish-cell-sub">{{item.fullName}}</view>
+          <view class="fish-cell-fav" wx:if="{{item.isFav}}">★</view>
+        </view>
+        <view class="fish-grid-empty" wx:if="{{!fishList.length}}">没有匹配的鱼种</view>
+      </view>
+    </block>
   </scroll-view>
 </view>

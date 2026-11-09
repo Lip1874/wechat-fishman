@@ -11,37 +11,28 @@ const {
   removeFishCatch,
   ensureLogin
 } = require('../../utils/api')
+const { FISH_SPECIES } = require('../../config/fish')
+const { getFishIcon, FALLBACK_EMOJI } = require('../../config/fishImage')
 
-// 24 种常见淡水鱼（按图像排序）+ 每种使用 distinct 的卡片底色（用于横滑列表）
-const COMMON_FISH = [
-  { name: '鲫鱼',    bg: '#fde4dc', stroke: '#a04830' },
-  { name: '鲤鱼',    bg: '#fde2b6', stroke: '#a06a18' },
-  { name: '草鱼',    bg: '#e6f4d8', stroke: '#5a8a30' },
-  { name: '青鱼',    bg: '#cfe7d9', stroke: '#3a7a5a' },
-  { name: '鲢鳙',    bg: '#dde6f8', stroke: '#3a5aa0' },
-  { name: '黑鱼',    bg: '#cfd6dc', stroke: '#2a3a48' },
-  { name: '翘嘴',    bg: '#e2eafc', stroke: '#506ac0' },
-  { name: '马口',    bg: '#fae2c8', stroke: '#a05828' },
-  { name: '罗非',    bg: '#fce0cc', stroke: '#b06a30' },
-  { name: '鲶鱼',    bg: '#e0dccc', stroke: '#807040' },
-  { name: '黄颡鱼',  bg: '#fde8c4', stroke: '#b07818' },
-  { name: '白条',    bg: '#eef5e2', stroke: '#7a9650' },
-  { name: '鳜鱼',    bg: '#f6e8d6', stroke: '#9a6028' },
-  { name: '鲈鱼',    bg: '#dde9ee', stroke: '#406a8a' },
-  { name: '鳊鱼',    bg: '#e0eef8', stroke: '#30689a' },
-  { name: '鲦鱼',    bg: '#eaf3dc', stroke: '#7a9a30' },
-  { name: '红尾',    bg: '#fadcdc', stroke: '#a04038' },
-  { name: '鳡鱼',    bg: '#dadce0', stroke: '#4a4a52' },
-  { name: '鳙鱼',    bg: '#dce4f0', stroke: '#3a508a' },
-  { name: '黄尾鲴',  bg: '#fde8c0', stroke: '#a07a18' },
-  { name: '其他',    bg: '#ece9e3', stroke: '#7a7060' },
-  { name: '蒙古鲌',  bg: '#f6dce0', stroke: '#a04050' },
-  { name: '鳑鲏',    bg: '#dce8de', stroke: '#508060' },
-  { name: '鳊',      bg: '#e2eef6', stroke: '#306890' }
-]
+// 常见鱼种统一走共享配置（与 addCatch 保持同一份清单），并补上 SVG 图标
+const COMMON_FISH = FISH_SPECIES.map(f => Object.assign({}, f, {
+  icon: getFishIcon(f.name),
+  iconEmoji: getFishIcon(f.name) ? '' : FALLBACK_EMOJI
+}))
 
 // 一周范围（周一为周首）的描述标签
 const WEEK_LABELS = ['1周', '2周', '3周', '4周', '5周', '6周']
+
+// 安全解码 URL 参数（钓点名由详情页 encodeURIComponent 传入）
+function decodeQueryValue(v) {
+  if (!v) return ''
+  const s = String(v)
+  try {
+    return decodeURIComponent(s)
+  } catch (e) {
+    return s
+  }
+}
 
 const RANGE_TABS = [
   { key: 'all',   label: '全部' },
@@ -74,14 +65,20 @@ Page({
     // 最近记录 - tabs / toggle
     rangeTabs: RANGE_TABS,
     rangeKey: 'all',
-    viewTabs: [{ key: 'list', label: '列表' }, { key: 'calendar', label: '日历' }],
+    viewTabs: [
+      { key: 'list', label: '列表' },
+      { key: 'calendar', label: '日历' },
+      { key: 'timeline', label: '时间线' }
+    ],
     viewKey: 'list',
     records: [],
+    timelineGroups: [],
     recordsLoading: false,
     recordsLoadingMore: false,
     hasMore: false,
     page: 1,
     pageSize: 10,
+    pointFilter: null,        // { pointId, pointName } 从钓点详情「查看全部渔获」带入
     // 弹层
     showQuickAdd: false,
     quickAddFish: { name: '', icon: '', bg: '' },
@@ -94,14 +91,20 @@ Page({
     calendarLeadingEmpty: []
   },
 
-  onLoad() {
+  onLoad(options) {
     const now = new Date()
     const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     const monthStartMs = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime()
+    const pointId = options && options.pointId ? String(options.pointId) : ''
+    const pointName = options && options.pointName ? decodeQueryValue(options.pointName) : ''
     this.setData({
       currentMonth: month,
       currentMonthLabel: `${now.getFullYear()}年${now.getMonth() + 1}月鱼获`,
-      selectedDateMs: monthStartMs
+      selectedDateMs: monthStartMs,
+      // 带 pointId 进入：只展示该钓点下本人的记录（时间线更直观）
+      pointFilter: pointId ? { pointId, pointName: pointName || '该钓点' } : null,
+      viewKey: pointId ? 'timeline' : this.data.viewKey,
+      rangeKey: pointId ? 'all' : this.data.rangeKey
     })
   },
 
@@ -183,22 +186,21 @@ Page({
       page: reset ? 1 : this.data.page,
       pageSize
     }
+    if (this.data.pointFilter && this.data.pointFilter.pointId) {
+      payload.pointId = this.data.pointFilter.pointId
+    }
     return listFishCatches(payload)
       .then(res => {
-        const list = (res.list || []).map(r => ({
-          ...r,
-          dateLabel: this.formatRecordDate(r.caughtAtMs),
-          weekLabel: r.weekNo ? `第${r.weekNo}周` : '',
-          typeLabel: r.isReleased ? '放流' : '保留'
-        }))
+        const list = (res.list || []).map(r => this.normalizeRecord(r))
         const merged = reset ? list : this.data.records.concat(list)
         this.setData({
           records: merged,
           hasMore: !!res.hasMore,
           page: reset ? 1 : (res.page || this.data.page)
         })
-        // 记录变更后：如处于日历视图则立即重算每日累计
+        // 记录变更后：日历/时间线按当前列表重建
         if (this.data.viewKey === 'calendar') this.buildCalendarCells(this.data.currentMonth)
+        if (this.data.viewKey === 'timeline') this.buildTimeline(merged)
       })
       .catch(err => {
         console.error('refreshRecords error', err)
@@ -207,6 +209,116 @@ Page({
       .finally(() => {
         this.setData({ recordsLoading: false, recordsLoadingMore: false })
       })
+  },
+
+  // 统一记录结构：兼容老数据（无 photos 按空、无 releasedCount 回退 isReleased）
+  normalizeRecord(r) {
+    const count = Number(r.count) || 0
+    const icon = getFishIcon(r.fishName)
+    const photos = Array.isArray(r.photos) ? r.photos.filter(Boolean).slice(0, 6) : []
+    const released = typeof r.releasedCount === 'number'
+      ? Math.max(0, Math.min(count, r.releasedCount))
+      : (r.isReleased ? count : 0)
+    let typeLabel = '保留'
+    if (count > 0 && released >= count) typeLabel = '放流'
+    else if (released > 0) typeLabel = '部分放流'
+    return {
+      ...r,
+      count,
+      photos,
+      releasedCount: released,
+      dateLabel: this.formatRecordDate(r.caughtAtMs),
+      weekLabel: r.weekNo ? `第${r.weekNo}周` : '',
+      typeLabel,
+      tagClass: released > 0 ? 'tag-released' : 'tag-kept',
+      icon,
+      iconEmoji: icon ? '' : FALLBACK_EMOJI,
+      thumbs: photos.slice(0, 3),
+      thumbMore: Math.max(0, photos.length - 3)
+    }
+  },
+
+  // 时间线：钓点 → 日期 → 记录 → 照片
+  buildTimeline(records) {
+    const points = []
+    const pointMap = {}
+    ;(records || []).forEach(r => {
+      const key = r.pointId || '__no_point__'
+      let pg = pointMap[key]
+      if (!pg) {
+        pg = {
+          key,
+          pointId: r.pointId || '',
+          pointName: r.pointName || '未关联钓点',
+          recordCount: 0,
+          totalCount: 0,
+          releaseCount: 0,
+          photoCount: 0,
+          days: [],
+          dayMap: {},
+          latestMs: 0
+        }
+        pointMap[key] = pg
+        points.push(pg)
+      }
+      pg.recordCount++
+      pg.totalCount += Number(r.count) || 0
+      pg.releaseCount += Number(r.releasedCount) || 0
+      pg.photoCount += (r.photos || []).length
+      const ms = r.caughtAtMs || Date.now()
+      pg.latestMs = Math.max(pg.latestMs, ms)
+      const d = new Date(ms)
+      const dayKey = `${d.getFullYear()}-${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())}`
+      let day = pg.dayMap[dayKey]
+      if (!day) {
+        const info = this.formatDayInfo(ms)
+        day = { key: dayKey, label: info.label, weekLabel: info.weekLabel, records: [] }
+        pg.dayMap[dayKey] = day
+        pg.days.push(day)
+      }
+      day.records.push(Object.assign({}, r, { timeLabel: this.formatTime(ms) }))
+    })
+    points.forEach(pg => {
+      pg.releaseRate = pg.totalCount > 0 ? Math.round((pg.releaseCount / pg.totalCount) * 100) : 0
+      delete pg.dayMap
+    })
+    points.sort((a, b) => b.latestMs - a.latestMs)
+    this.setData({ timelineGroups: points })
+  },
+
+  pad2(n) {
+    return n < 10 ? '0' + n : '' + n
+  },
+
+  formatDayInfo(ms) {
+    const d = new Date(ms)
+    const now = new Date()
+    const sameDay = d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+    const md = `${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())}`
+    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+    return {
+      label: sameDay ? `今天 ${md}` : md,
+      weekLabel: weekdays[d.getDay()]
+    }
+  },
+
+  formatTime(ms) {
+    if (!ms) return ''
+    const d = new Date(ms)
+    return `${this.pad2(d.getHours())}:${this.pad2(d.getMinutes())}`
+  },
+
+  // 全屏预览：左右滑动查看同一条记录的全部照片
+  onPreviewPhotos(e) {
+    const id = e.currentTarget.dataset.id
+    const current = e.currentTarget.dataset.current || ''
+    const rec = this.data.records.find(x => x._id === id)
+    if (rec && rec.photos && rec.photos.length) {
+      wx.previewImage({ current: current || rec.photos[0], urls: rec.photos })
+      return
+    }
+    if (current) wx.previewImage({ current, urls: [current] })
   },
 
   // 格式化记录日期：MM-DD HH:mm
@@ -246,14 +358,22 @@ Page({
     this.refreshRecords(true)
   },
 
+  // 清除钓点筛选（从详情页带入时显示筛选条）
+  clearPointFilter() {
+    this.setData({ pointFilter: null })
+    this.refreshRecords(true)
+  },
+
   // 切换视图 tab（列表/日历）
   onViewChange(e) {
     const key = e.currentTarget.dataset.key
     if (key === this.data.viewKey) return
     this.setData({ viewKey: key })
-    // 切到日历时基于当前选中月份生成日历单元格
+    // 切到日历时基于当前选中月份生成日历单元格；切到时间线时按当前记录重建分组
     if (key === 'calendar') {
       this.buildCalendarCells(this.data.currentMonth)
+    } else if (key === 'timeline') {
+      this.buildTimeline(this.data.records)
     }
   },
 
@@ -309,7 +429,7 @@ Page({
         if (!ok) return
         this.setData({
           showQuickAdd: true,
-          quickAddFish: { name: fish.name, icon: fish.bg, bg: fish.bg },
+          quickAddFish: { name: fish.name, icon: fish.icon || '', iconEmoji: fish.iconEmoji || '', bg: fish.bg, stroke: fish.stroke },
           quickAddCount: 1
         })
       })

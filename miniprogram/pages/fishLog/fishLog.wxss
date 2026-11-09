@@ -43,7 +43,7 @@ page {
 }
 .card-link {
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 500;
 }
 
@@ -108,7 +108,7 @@ page {
 .count-num {
   font-size: 80rpx;
   font-weight: 800;
-  color: #1677ff;
+  color: var(--brand);
   line-height: 1;
   letter-spacing: -1rpx;
 }
@@ -163,14 +163,14 @@ page {
 }
 .bar-fill {
   width: 100%;
-  background: linear-gradient(180deg, #4096ff, #1677ff);
+  background: linear-gradient(180deg, #4096ff, var(--brand));
   border-radius: 12rpx;
   transition: height 0.35s ease;
   min-height: 4rpx;
 }
 .bar-num {
   font-size: 22rpx;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 700;
   margin-top: 8rpx;
   line-height: 1;
@@ -190,7 +190,7 @@ page {
   padding: 28rpx 28rpx;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .location-empty {
   margin-top: 24rpx;
@@ -223,7 +223,7 @@ page {
 .location-dot {
   width: 16rpx;
   height: 16rpx;
-  background: #1677ff;
+  background: var(--brand);
   border-radius: 50%;
   position: absolute;
   top: 2rpx;
@@ -261,7 +261,7 @@ page {
   z-index: 1;
   margin-top: 28rpx;
   height: 112rpx;
-  background: linear-gradient(135deg, #4096ff 0%, #1677ff 100%);
+  background: linear-gradient(135deg, #4096ff 0%, var(--brand) 100%);
   color: #fff;
   font-size: 34rpx;
   font-weight: 700;
@@ -292,7 +292,7 @@ page {
   padding: 28rpx 28rpx 32rpx;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .fish-scroll {
   margin: 0 -28rpx;
@@ -362,7 +362,7 @@ page {
   padding: 28rpx 28rpx 16rpx;
   background: #fff;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .recent-head {
   display: flex;
@@ -389,7 +389,7 @@ page {
 }
 .toggle-active {
   background: #fff;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 600;
   box-shadow: 0 2rpx 6rpx rgba(22, 119, 255, 0.15);
 }
@@ -407,9 +407,38 @@ page {
   line-height: 1.4;
 }
 .recent-tab-active {
-  background: #1677ff;
+  background: var(--brand);
   color: #fff;
   font-weight: 600;
+}
+.point-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  padding: 18rpx 20rpx;
+  background: rgba(22, 119, 255, 0.06);
+  border-radius: 16rpx;
+}
+.point-filter-main {
+  flex: 1;
+  min-width: 0;
+}
+.point-filter-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1f2329;
+}
+.point-filter-sub {
+  font-size: 22rpx;
+  color: #7a8494;
+  margin-top: 4rpx;
+}
+.point-filter-clear {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--brand);
+  margin-left: 16rpx;
 }
 .recent-list {
   margin-top: 8rpx;
@@ -441,7 +470,7 @@ page {
 .record-fish-count {
   margin-left: 10rpx;
   font-size: 26rpx;
-  color: #1677ff;
+  color: var(--brand);
   font-weight: 600;
 }
 .record-meta {
@@ -471,7 +500,7 @@ page {
 }
 .tag-released {
   background: #e6f4ff;
-  color: #1677ff;
+  color: var(--brand);
 }
 .tag-kept {
   background: #fff7e6;
@@ -522,7 +551,7 @@ page {
   display: inline-block;
   margin-top: 24rpx;
   padding: 14rpx 36rpx;
-  background: #1677ff;
+  background: var(--brand);
   color: #fff;
   font-size: 26rpx;
   font-weight: 600;
@@ -576,7 +605,7 @@ page {
   bottom: 6rpx;
   left: 50%;
   transform: translateX(-50%);
-  background: #1677ff;
+  background: var(--brand);
   color: #fff;
   border-radius: 20rpx;
   font-size: 18rpx;
@@ -607,7 +636,7 @@ page {
   display: inline-block;
   margin-top: 28rpx;
   padding: 18rpx 56rpx;
-  background: linear-gradient(135deg, #4096ff, #1677ff);
+  background: linear-gradient(135deg, #4096ff, var(--brand));
   color: #fff;
   font-size: 28rpx;
   font-weight: 600;
@@ -701,7 +730,7 @@ page {
   width: 64rpx;
   height: 64rpx;
   background: #fff;
-  color: #1677ff;
+  color: var(--brand);
   font-size: 36rpx;
   font-weight: 700;
   border-radius: 50%;
@@ -730,7 +759,7 @@ page {
   margin-top: 16rpx;
 }
 .panel-btn {
-  background: linear-gradient(135deg, #4096ff, #1677ff);
+  background: linear-gradient(135deg, #4096ff, var(--brand));
   color: #fff;
   border-radius: 48rpx;
   font-size: 32rpx;
@@ -745,3 +774,159 @@ page {
 .btn-hover {
   opacity: 0.9;
 }
+
+/* ===== 记录缩略图 ===== */
+.record-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.record-thumb {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 12rpx;
+  background: #f2f4f6;
+  flex-shrink: 0;
+}
+.record-thumb-more {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 12rpx;
+  background: #f2f4f6;
+  color: #8c8c8c;
+  font-size: 22rpx;
+  line-height: 96rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* ===== 时间线（钓点 → 日期 → 记录） ===== */
+.recent-timeline {
+  margin-top: 24rpx;
+}
+.tl-point {
+  margin-bottom: 32rpx;
+}
+.tl-point:last-child {
+  margin-bottom: 0;
+}
+.tl-point-head {
+  padding: 18rpx 22rpx;
+  background: #f7f9fc;
+  border-radius: 16rpx;
+  border-left: 6rpx solid var(--brand);
+}
+.tl-point-name {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1f2329;
+  line-height: 1.3;
+}
+.tl-point-meta {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8c8c8c;
+}
+.tl-day {
+  margin-top: 18rpx;
+  padding-left: 22rpx;
+  border-left: 2rpx solid #edf0f4;
+}
+.tl-day-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 14rpx;
+}
+.tl-day-label {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2b313c;
+}
+.tl-day-week {
+  margin-left: 10rpx;
+  font-size: 22rpx;
+  color: #8c8c8c;
+}
+.tl-day-line {
+  flex: 1;
+  height: 2rpx;
+  background: #f0f2f5;
+  margin-left: 16rpx;
+}
+.tl-records {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.tl-rec {
+  background: #fff;
+  border: 1rpx solid #f0f2f5;
+  border-radius: 16rpx;
+  padding: 20rpx 22rpx;
+}
+.tl-rec-top {
+  display: flex;
+  align-items: center;
+}
+.tl-rec-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2329;
+}
+.tl-rec-count {
+  margin-left: 10rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--brand);
+}
+.tl-rec-top .record-tag {
+  margin-left: auto;
+}
+.tl-rec-when {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8c8c8c;
+}
+
+/* ===== 鱼种 SVG 图标（缺图回退 emoji） ===== */
+.fish-icon {
+  width: 92rpx;
+  height: 46rpx;
+  display: block;
+}
+.fish-emoji {
+  font-size: 30rpx;
+  line-height: 1;
+}
+.record-fish-icon {
+  width: 56rpx;
+  height: 28rpx;
+  margin-right: 10rpx;
+  align-self: center;
+  flex-shrink: 0;
+}
+.record-fish-emoji {
+  font-size: 24rpx;
+  line-height: 1;
+}
+.tl-rec-icon {
+  width: 44rpx;
+  height: 22rpx;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+}
+.tl-rec-emoji {
+  font-size: 22rpx;
+  line-height: 1;
+}
+.quick-fish-icon {
+  width: 128rpx;
+  height: 64rpx;
+  display: block;
+}
+.quick-fish-emoji {
+  font-size: 40rpx;
+  line-height: 1;
+}
+

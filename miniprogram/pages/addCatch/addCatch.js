@@ -1,84 +1,156 @@
-// 记录一次鱼获表单（按设计稿：横向鱼种、信息卡、步进器、饵料、处理方式、位置）
-const { saveFishCatch, ensureLogin } = require('../../utils/api')
+// ============================================================
+// 记录渔获（方向 B：表单常驻 + 底部半屏选鱼浮层）
+// ------------------------------------------------------------
+// - 常钓置顶 / 4 列网格 / 全部·常钓·对象鱼·最近 分类
+// - 最近用过的鱼种：近 30 天本地缓存，按使用频次取 top5
+// - 长按鱼种 = 直接记 1 条放流快记
+// - 支持部分放流（releasedCount）
+// - 照片最多 6 张、选填；先落库，再并行上传，失败留本地草稿可重试
+// ============================================================
+const {
+  saveFishCatch,
+  quickAddFishCatch,
+  attachFishPhotos,
+  getFishCatchDetail,
+  getOpenId,
+  ensureLogin
+} = require('../../utils/api')
 const { saveDraft, getDraft, clearDraft } = require('../../utils/draft')
+const {
+  FISH_SPECIES,
+  DEFAULT_FAVORITES,
+  FISH_CATEGORIES,
+  findFish,
+  searchFish,
+  fishByNames
+} = require('../../config/fish')
+const { decorateFish } = require('../../config/fishImage')
 
-// 常见鱼种（与 fishLog 保持一致，避免两份数据不同步）
-const FISH_OPTIONS = [
-  { name: '翘嘴', fullName: '翘嘴鲌', bg: '#e2eafc', stroke: '#506ac0', desc: '常见做法：清蒸翘嘴、红烧翘嘴、糟溜鱼片', tip: '暂养：原始资料含该鱼保活经验，但未附字段匹配的专项来源；以下仅显示通用现场顺序。' },
-  { name: '鲫鱼', fullName: '鲫鱼', bg: '#fde4dc', stroke: '#a04830', desc: '常见做法：鲫鱼豆腐汤、红烧鲫鱼', tip: '底层杂食，喜泥底水草边，早晚窗口明显。' },
-  { name: '白条', fullName: '白条鱼', bg: '#eef5e2', stroke: '#7a9650', desc: '常见做法：香煎白条、油炸白条', tip: '中上层小体型，对反光亮片敏感，适合轻型装备。' },
-  { name: '青梢', fullName: '青梢红鲌', bg: '#cfe7d9', stroke: '#3a7a5a', desc: '常见做法：干烧、清蒸', tip: '翘嘴近缘种，喜流水与开阔水面，活性高。' },
-  { name: '鲤鱼', fullName: '鲤鱼', bg: '#fde2b6', stroke: '#a06a18', desc: '常见做法：糖醋鲤鱼、红烧鲤鱼', tip: '底栖拱泥觅食，对甜香发酵饵偏好明显。' },
-  { name: '草鱼', fullName: '草鱼', bg: '#e6f4d8', stroke: '#5a8a30', desc: '常见做法：酸菜鱼、水煮鱼', tip: '草食性，高温季节活性高，喜嫩草、玉米粒。' },
-  { name: '青鱼', fullName: '青鱼', bg: '#cfe7d9', stroke: '#3a7a5a', desc: '常见做法：红烧青鱼、熏鱼', tip: '喜食螺蛳、河蚌，个体大，耐力强。' },
-  { name: '鲢鳙', fullName: '鲢鳙', bg: '#dde6f8', stroke: '#3a5aa0', desc: '常见做法：剁椒鱼头、鱼头豆腐汤', tip: '滤食性，高温溶氧充足时疯狂追饵。' },
-  { name: '黑鱼', fullName: '乌鳢', bg: '#cfd6dc', stroke: '#2a3a48', desc: '常见做法：酸菜鱼、水煮鱼', tip: '伏击型掠食鱼，喜重草区，雷强最佳目标。' },
-  { name: '马口', fullName: '马口鱼', bg: '#fae2c8', stroke: '#a05828', desc: '常见做法：香煎、油炸', tip: '溪流代表鱼种，对急流与小亮片反应快。' },
-  { name: '罗非', fullName: '罗非鱼', bg: '#fce0cc', stroke: '#b06a30', desc: '常见做法：清蒸、红烧', tip: '喜暖，南方常见，对腥味饵接受度高。' },
-  { name: '鲶鱼', fullName: '鲶鱼', bg: '#e0dccc', stroke: '#807040', desc: '常见做法：鲶鱼炖茄子', tip: '夜行性，喜昏暗环境，对腥臭饵敏感。' },
-  { name: '黄颡鱼', fullName: '黄颡鱼', bg: '#fde8c4', stroke: '#b07818', desc: '常见做法：黄辣丁汤、红烧', tip: '底栖，喜浑水，夜钓命中率更高。' },
-  { name: '鳜鱼', fullName: '鳜鱼', bg: '#f6e8d6', stroke: '#9a6028', desc: '常见做法：清蒸鳜鱼', tip: '伏击型，喜石堆、倒树等结构区。' },
-  { name: '鲈鱼', fullName: '鲈鱼', bg: '#dde9ee', stroke: '#406a8a', desc: '常见做法：清蒸鲈鱼', tip: '掠食性，对拟饵反应积极，窗口期明显。' },
-  { name: '鳊鱼', fullName: '鳊鱼', bg: '#e0eef8', stroke: '#30689a', desc: '常见做法：清蒸、红烧', tip: '中下层，喜食嫩草、浮游生物。' },
-  { name: '鲦鱼', fullName: '鲦鱼', bg: '#eaf3dc', stroke: '#7a9a30', desc: '常见做法：香煎', tip: '群居中上层，俗称“餐条”，适合微物。' },
-  { name: '红尾', fullName: '红尾鲴', bg: '#fadcdc', stroke: '#a04038', desc: '常见做法：红烧', tip: '流水型鱼种，对红虫、蚯蚓偏好强。' },
-  { name: '鳡鱼', fullName: '鳡鱼', bg: '#dadce0', stroke: '#4a4a52', desc: '常见做法：鱼丸、熏鱼', tip: '顶级掠食者，巡游水面，需大水面搜索。' },
-  { name: '其他', fullName: '其他鱼种', bg: '#ece9e3', stroke: '#7a7060', desc: '未列出的鱼种', tip: '可在备注中补充具体鱼种与特征。' }
-]
+const PHOTO_MAX = 6
+const RECENT_KEY = 'fishman_recent_fish'
+const RECENT_DAYS = 30
+// 照片上传失败单独存本地，不混入离线表单草稿（避免“离线草稿”入口出现空条目）
+const PENDING_PHOTOS_KEY = 'fishman_pending_photos'
+
+function readPendingPhotos() {
+  try {
+    const v = wx.getStorageSync(PENDING_PHOTOS_KEY)
+    return v && typeof v === 'object' ? v : null
+  } catch (e) {
+    return null
+  }
+}
+function writePendingPhotos(data) {
+  try {
+    wx.setStorageSync(PENDING_PHOTOS_KEY, Object.assign({}, data, { updateTime: Date.now() }))
+  } catch (e) { /* 忽略写入失败 */ }
+}
+function clearPendingPhotos() {
+  try { wx.removeStorageSync(PENDING_PHOTOS_KEY) } catch (e) { /* 忽略 */ }
+}
 
 const BAIT_OPTIONS = [
   '卷尾软饵', '蚯蚓', '红虫', '玉米粒', '商品饵',
   '米诺', '亮片', 'VIB', '铅头钩', '波爬', '其他'
 ]
 
-const HANDLING_OPTIONS = [
-  { value: true, label: '已放流', sub: '保护资源，可持续垂钓' },
-  { value: false, label: '带走', sub: '已保留，合规带走' }
-]
+// 安全解码 URL 参数：跳转方用 encodeURIComponent 编码中文（钓点名/地址），
+// onLoad 拿到的是编码串，需要还原，非法编码时原样返回
+function decodeQueryValue(v) {
+  if (!v) return ''
+  const s = String(v)
+  try {
+    return decodeURIComponent(s)
+  } catch (e) {
+    return s
+  }
+}
+
+function clampInt(raw, min, max) {
+  const n = parseInt(raw, 10)
+  if (isNaN(n)) return min
+  return Math.min(Math.max(n, min), max)
+}
 
 Page({
   data: {
-    // 鱼种
-    fishOptions: FISH_OPTIONS,
-    fishIdx: 0,
-    // 数量
+    // 选鱼
+    fishOptions: FISH_SPECIES,
+    fishIdx: -1,
+    selectedFish: null,
+    showFishSheet: false,
+    fishSearchMode: false,
+    fishKeyword: '',
+    fishCat: 'all',
+    fishCategories: FISH_CATEGORIES,
+    fishList: FISH_SPECIES,
+    favFish: fishByNames(DEFAULT_FAVORITES),
+    recentFish: [],
+    // 数量 / 放流
     count: 1,
+    mode: 'rel',
+    releasedCount: 1,
+    keptCount: 0,
     // 长度
     lengthCm: '',
     // 饵料
     baitOptions: BAIT_OPTIONS,
-    baitIdx: -1,
     baitName: '',
-    showBaitPanel: false,
-    // 处理方式
-    handlingOptions: HANDLING_OPTIONS,
-    handlingIdx: 0,
-    isReleased: true,
-    showHandlingPanel: false,
+    // 照片（本地临时路径；重试草稿里也允许 cloud:// fileID）
+    photos: [],
+    photoCount: 0,
+    maxPhotos: PHOTO_MAX,
     // 位置
     recordLocation: true,
     locationName: '',
     locationAddress: '',
     location: null,
-    // 关联钓点（从钓点详情/分析页进入时携带，提交后写入鱼获记录 pointId）
     pointId: '',
-    // 时间（设计稿未展示时间选择，默认当前时间）
+    // 时间
     caughtAtMs: null,
+    // 快记
+    quickCount: 0,
+    // 照片失败待重试
+    pendingPhotoCount: 0,
+    pendingPhotoRecordId: '',
     // 提交
-    submitting: false
+    submitting: false,
+    // 编辑模式（从钓点详情弹层「编辑」进入）
+    editing: false,
+    editingId: ''
   },
 
   onLoad(options) {
     this.setData({ caughtAtMs: Date.now() })
-    // 默认选中「翘嘴」，与截图一致
-    let idx = 0
-    if (options && options.preFish) {
-      const found = FISH_OPTIONS.findIndex(f => f.name === options.preFish)
-      if (found >= 0) idx = found
+    if (options) {
+      options.pointName = decodeQueryValue(options.pointName)
+      options.address = decodeQueryValue(options.address)
+      options.preFish = decodeQueryValue(options.preFish)
     }
-    this.setData({ fishIdx: idx })
 
-    // 若有从地图选点/钓点详情带回的位置，则回填
+    // 编辑模式：回填已有记录，不恢复草稿、不自动定位
+    const editingId = options && options.id ? String(options.id) : ''
+    if (editingId) {
+      this.setData({ editing: true, editingId })
+      wx.setNavigationBarTitle({ title: '编辑渔获' })
+      this.loadRecentFish()
+      this.refreshFishList('all', '')
+      this.loadRecordForEdit(editingId)
+      return
+    }
+
+    // 从钓点详情等入口带过来的预选鱼种
+    if (options && options.preFish) {
+      const fish = findFish(options.preFish)
+      if (fish) {
+        this.setData({
+          selectedFish: decorateFish(fish),
+          fishIdx: FISH_SPECIES.findIndex(f => f.name === fish.name)
+        })
+      }
+    }
+
+    // 从地图选点 / 钓点详情带回的位置
     if (options && options.pointName) {
       this.setData({
         locationName: options.pointName,
@@ -88,41 +160,116 @@ Page({
           : null
       })
     } else {
-      // 默认开启记录位置时，自动尝试取一次当前位置（失败静默）
       this.fetchCurrentLocation(true)
     }
-    // 关联钓点 ID：来自钓点详情「记录渔获」/ 分析页「快速记一笔」
+
     if (options && options.pointId) {
       this.setData({ pointId: String(options.pointId) })
+      if (options.pointName) this._fromPointName = String(options.pointName)
     }
 
-    // 恢复本地未保存草稿（未填写内容时不打扰）
+    this.loadRecentFish()
+    this.refreshFishList('all', '')
     this.restoreDraft()
+    this.loadPendingPhotos()
   },
 
-  // ===== 离线草稿：离开自动保存 / 进入自动恢复 / 提交成功清除 =====
+  onUnload() {
+    if (this.data.editing) return
+    this.saveDraftNow()
+  },
+
+  // 编辑模式：拉取记录并回填表单（仅本人可读，服务端已校验）
+  async loadRecordForEdit(id) {
+    wx.showLoading({ title: '加载记录', mask: true })
+    try {
+      const res = await getFishCatchDetail(id)
+      const r = (res && res.record) || {}
+      const fish = r.fishName ? decorateFish(findFish(r.fishName)) : null
+      const count = clampInt(r.count, 1, 999, 1)
+      const released = clampInt(r.releasedCount, 0, count, 0)
+      let mode = 'keep'
+      if (count > 0 && released >= count) mode = 'rel'
+      else if (released > 0) mode = 'part'
+      const location = r.location && typeof r.location.latitude === 'number' ? r.location : null
+      const photos = Array.isArray(r.photos) ? r.photos.slice(0, PHOTO_MAX) : []
+      // 编辑时保留未在本页修改的字段，避免保存时被空值冲掉
+      this._fromPointName = r.pointName || ''
+      this._originRemark = r.remark || ''
+      this._originWeight = typeof r.weight === 'number' ? r.weight : ''
+      this.setData({
+        fishIdx: fish ? FISH_SPECIES.findIndex(f => f.name === fish.name) : -1,
+        selectedFish: fish,
+        count,
+        mode,
+        releasedCount: released,
+        keptCount: count - released,
+        lengthCm: typeof r.lengthCm === 'number' ? String(r.lengthCm) : '',
+        baitName: r.bait || '',
+        photos,
+        photoCount: photos.length,
+        recordLocation: !!location || !!r.pointId,
+        locationName: r.pointName || (location ? '当前位置' : ''),
+        location,
+        pointId: r.pointId || '',
+        caughtAtMs: r.caughtAtMs || Date.now()
+      })
+      wx.hideLoading()
+    } catch (err) {
+      wx.hideLoading()
+      wx.showToast({ title: (err && err.message) || '记录加载失败', icon: 'none' })
+      setTimeout(() => wx.navigateBack(), 600)
+    }
+  },
+
+  // ===== 离线草稿 =====
   saveDraftNow() {
-    // 已提交成功：清理草稿
+    if (this.data.editing) return
     if (this._submitted) { clearDraft('addCatch'); return }
-    const { fishIdx, count, lengthCm, baitIdx, baitName, isReleased, handlingIdx,
-      recordLocation, locationName, locationAddress, location, caughtAtMs, pointId } = this.data
-    // 无实际填写内容时不落草稿
-    const hasContent = Number(count) > 1 || !!lengthCm || !!baitName || !!locationName
+    const {
+      selectedFish, count, lengthCm, baitName, mode, releasedCount, photos,
+      recordLocation, locationName, locationAddress, location, caughtAtMs, pointId
+    } = this.data
+    const hasContent = !!selectedFish || (photos && photos.length) || Number(count) > 1 ||
+      !!lengthCm || !!baitName || !!locationName
     if (!hasContent) { clearDraft('addCatch'); return }
-    saveDraft('addCatch', { fishIdx, count, lengthCm, baitIdx, baitName, isReleased, handlingIdx, recordLocation, locationName, locationAddress, location, caughtAtMs, pointId })
+    saveDraft('addCatch', {
+      fishName: selectedFish ? selectedFish.name : '',
+      count,
+      lengthCm,
+      baitName,
+      mode,
+      releasedCount,
+      photos: photos || [],
+      recordLocation,
+      locationName,
+      locationAddress,
+      location,
+      caughtAtMs,
+      pointId
+    })
   },
 
   restoreDraft() {
     const draft = getDraft('addCatch')
     if (!draft) return
+    const fish = draft.fishName ? decorateFish(findFish(draft.fishName)) : null
+    const count = clampInt(draft.count, 1, 999, 1)
+    const mode = draft.mode === 'keep' || draft.mode === 'part' ? draft.mode : 'rel'
+    let releasedCount = clampInt(draft.releasedCount, 0, count, mode === 'rel' ? count : 0)
+    if (mode === 'rel') releasedCount = count
+    if (mode === 'keep') releasedCount = 0
     this.setData({
-      fishIdx: typeof draft.fishIdx === 'number' ? draft.fishIdx : this.data.fishIdx,
-      count: Number(draft.count) || 1,
+      fishIdx: fish ? FISH_SPECIES.findIndex(f => f.name === fish.name) : -1,
+      selectedFish: fish,
+      count,
+      mode,
+      releasedCount,
+      keptCount: count - releasedCount,
       lengthCm: draft.lengthCm || '',
-      baitIdx: typeof draft.baitIdx === 'number' ? draft.baitIdx : -1,
       baitName: draft.baitName || '',
-      isReleased: typeof draft.isReleased === 'boolean' ? draft.isReleased : true,
-      handlingIdx: typeof draft.handlingIdx === 'number' ? draft.handlingIdx : 0,
+      photos: Array.isArray(draft.photos) ? draft.photos.slice(0, PHOTO_MAX) : [],
+      photoCount: Array.isArray(draft.photos) ? Math.min(draft.photos.length, PHOTO_MAX) : 0,
       recordLocation: typeof draft.recordLocation === 'boolean' ? draft.recordLocation : true,
       locationName: draft.locationName || '',
       locationAddress: draft.locationAddress || '',
@@ -132,27 +279,205 @@ Page({
     })
   },
 
-  onUnload() {
-    this.saveDraftNow()
+  // ===== 选鱼浮层 =====
+  openFishSheet() {
+    this.setData({ showFishSheet: true })
+    this.refreshFishList(this.data.fishCat, '')
+  },
+  closeFishSheet() {
+    this.setData({ showFishSheet: false, fishSearchMode: false, fishKeyword: '' })
+    this.refreshFishList(this.data.fishCat, '')
+  },
+  onFishCatTap(e) {
+    const key = e.currentTarget.dataset.key
+    if (!key) return
+    this.setData({ fishCat: key })
+    this.refreshFishList(key, '')
+  },
+  openFishSearch() {
+    this.setData({ fishSearchMode: true, fishKeyword: '' })
+    this.refreshFishList('all', '')
+  },
+  closeFishSearch() {
+    this.setData({ fishSearchMode: false, fishKeyword: '' })
+    this.refreshFishList(this.data.fishCat, '')
+  },
+  onFishSearchInput(e) {
+    const keyword = e.detail.value || ''
+    this.setData({ fishKeyword: keyword })
+    this.refreshFishList('all', keyword)
+  },
+  onFishSearchClear() {
+    this.setData({ fishKeyword: '' })
+    this.refreshFishList('all', '')
   },
 
-  // ===== 鱼种选择 =====
+  refreshFishList(cat, keyword) {
+    const favSet = {}
+    DEFAULT_FAVORITES.forEach(n => { favSet[n] = true })
+    let list = []
+    if (keyword) {
+      list = searchFish(keyword)
+    } else if (cat === 'fav') {
+      list = fishByNames(DEFAULT_FAVORITES)
+    } else if (cat === 'target') {
+      list = FISH_SPECIES.filter(f => f.isTarget)
+    } else if (cat === 'recent') {
+      list = this.data.recentFish.slice()
+    } else {
+      list = FISH_SPECIES.slice()
+    }
+    list = list.map(f => Object.assign(decorateFish(f), { isFav: !!favSet[f.name] }))
+    this.setData({ fishList: list })
+  },
+
   onFishTap(e) {
-    const idx = e.currentTarget.dataset.index
-    if (typeof idx !== 'number') return
-    this.setData({ fishIdx: idx })
+    if (this._longPressed) { this._longPressed = false; return }
+    const name = e.currentTarget.dataset.name
+    this.selectFish(name)
+  },
+  onFavFishTap(e) {
+    if (this._longPressed) { this._longPressed = false; return }
+    this.selectFish(e.currentTarget.dataset.name)
   },
 
-  // ===== 数量步进 =====
+  selectFish(name) {
+    const fish = findFish(name)
+    if (!fish) return
+    const count = Number(this.data.count) || 1
+    const mode = this.data.mode
+    let releasedCount = clampInt(this.data.releasedCount, 0, count)
+    if (mode === 'rel') releasedCount = count
+    if (mode === 'keep') releasedCount = 0
+    if (mode === 'part' && releasedCount >= count) releasedCount = count - 1
+    this.setData({
+      selectedFish: decorateFish(fish),
+      fishIdx: FISH_SPECIES.findIndex(f => f.name === fish.name),
+      showFishSheet: false,
+      fishSearchMode: false,
+      fishKeyword: '',
+      releasedCount,
+      keptCount: count - releasedCount
+    })
+    this.refreshFishList(this.data.fishCat, '')
+  },
+
+  // 长按鱼种：1 条放流快记（不入完整表单）
+  onFishLongPress(e) {
+    const name = e.currentTarget.dataset.name
+    this._longPressed = true
+    setTimeout(() => { this._longPressed = false }, 400)
+    this.quickRecord(name)
+  },
+
+  async quickRecord(name) {
+    if (this._quickSubmitting) return
+    const fish = findFish(name)
+    if (!fish) return
+    const loggedIn = await ensureLogin()
+    if (!loggedIn) return
+
+    const finalLocation = this.data.recordLocation && this.data.location &&
+      typeof this.data.location.latitude === 'number' ? this.data.location : null
+    let finalPointName = ''
+    if (this.data.pointId) finalPointName = this._fromPointName || this.data.locationName || ''
+    else if (this.data.recordLocation) finalPointName = this.data.locationName || ''
+
+    this._quickSubmitting = true
+    wx.showLoading({ title: '快记中', mask: true })
+    try {
+      await quickAddFishCatch(fish.name, 1, {
+        isReleased: true,
+        releasedCount: 1,
+        pointId: this.data.pointId || '',
+        pointName: finalPointName,
+        location: finalLocation,
+        caughtAt: this.data.caughtAtMs
+      })
+      wx.hideLoading()
+      this.rememberFish(fish.name)
+      this.setData({ quickCount: this.data.quickCount + 1 })
+      wx.showToast({ title: `已快记 ${fish.name} ×1（放流）`, icon: 'none' })
+    } catch (err) {
+      wx.hideLoading()
+      wx.showToast({ title: (err && err.message) || '快记失败', icon: 'none' })
+    } finally {
+      this._quickSubmitting = false
+    }
+  },
+
+  // ===== 最近用过的鱼种（近 30 天 top5，本地缓存） =====
+  loadRecentFish() {
+    try {
+      const raw = wx.getStorageSync(RECENT_KEY)
+      const now = Date.now()
+      const list = (Array.isArray(raw) ? raw : [])
+        .filter(x => x && x.name && Number(x.ts) && now - Number(x.ts) <= RECENT_DAYS * 86400000)
+      const map = {}
+      list.forEach(x => {
+        if (!map[x.name]) map[x.name] = { name: x.name, count: 0, last: 0 }
+        map[x.name].count++
+        map[x.name].last = Math.max(map[x.name].last, Number(x.ts))
+      })
+      const top = Object.values(map)
+        .sort((a, b) => b.count - a.count || b.last - a.last)
+        .slice(0, 5)
+        .map(x => findFish(x.name))
+        .filter(Boolean)
+      this.setData({ recentFish: top })
+    } catch (e) {
+      this.setData({ recentFish: [] })
+    }
+  },
+
+  rememberFish(name) {
+    if (!name) return
+    try {
+      const now = Date.now()
+      const raw = wx.getStorageSync(RECENT_KEY)
+      const list = (Array.isArray(raw) ? raw : [])
+        .filter(x => x && x.name && Number(x.ts) && now - Number(x.ts) <= RECENT_DAYS * 86400000)
+        .filter(x => x.name !== name)
+      const next = [{ name, ts: now }].concat(list).slice(0, 50)
+      wx.setStorageSync(RECENT_KEY, next)
+    } catch (e) { /* 忽略缓存失败 */ }
+    this.loadRecentFish()
+  },
+
+  // ===== 数量 / 放流 =====
   onCountChange(e) {
     const op = e.currentTarget.dataset.op
-    let n = Number(this.data.count) || 1
-    if (op === 'minus') n = Math.max(1, n - 1)
-    else if (op === 'plus') n = Math.min(999, n + 1)
-    this.setData({ count: n })
+    let count = Number(this.data.count) || 1
+    if (op === 'minus') count = Math.max(1, count - 1)
+    else if (op === 'plus') count = Math.min(999, count + 1)
+    let releasedCount = this.data.releasedCount
+    if (this.data.mode === 'rel') releasedCount = count
+    if (this.data.mode === 'keep') releasedCount = 0
+    if (this.data.mode === 'part') releasedCount = Math.min(releasedCount, count)
+    this.setData({ count, releasedCount, keptCount: count - releasedCount })
   },
 
-  // ===== 长度步进 / 输入 =====
+  onModeTap(e) {
+    const mode = e.currentTarget.dataset.mode
+    if (!mode) return
+    const count = Number(this.data.count) || 1
+    let releasedCount = this.data.releasedCount
+    if (mode === 'rel') releasedCount = count
+    else if (mode === 'keep') releasedCount = 0
+    else if (mode === 'part' && (releasedCount <= 0 || releasedCount >= count)) releasedCount = 1
+    this.setData({ mode, releasedCount, keptCount: count - releasedCount })
+  },
+
+  onReleasedChange(e) {
+    const op = e.currentTarget.dataset.op
+    const count = Number(this.data.count) || 1
+    let releasedCount = Number(this.data.releasedCount) || 0
+    if (op === 'minus') releasedCount = Math.max(0, releasedCount - 1)
+    else if (op === 'plus') releasedCount = Math.min(count, releasedCount + 1)
+    this.setData({ releasedCount, keptCount: count - releasedCount })
+  },
+
+  // ===== 长度 / 饵料 =====
   onLengthInput(e) {
     this.setData({ lengthCm: e.detail.value })
   },
@@ -164,39 +489,161 @@ Page({
     else if (op === 'plus') v = Math.min(999, Math.round((v + 1) * 10) / 10)
     this.setData({ lengthCm: v > 0 ? String(v) : '' })
   },
-
-  // ===== 饵料选择 =====
-  openBaitPanel() {
-    this.setData({ showBaitPanel: true })
-  },
-  closeBaitPanel() {
-    this.setData({ showBaitPanel: false })
-  },
   onBaitTap(e) {
-    const idx = e.currentTarget.dataset.index
-    const name = this.data.baitOptions[idx]
-    this.setData({ baitIdx: idx, baitName: name, showBaitPanel: false })
+    const name = e.currentTarget.dataset.name
+    this.setData({ baitName: this.data.baitName === name ? '' : name })
   },
 
-  // ===== 处理方式选择 =====
-  openHandlingPanel() {
-    this.setData({ showHandlingPanel: true })
-  },
-  closeHandlingPanel() {
-    this.setData({ showHandlingPanel: false })
-  },
-  onHandlingTap(e) {
-    const idx = e.currentTarget.dataset.index
-    const item = this.data.handlingOptions[idx]
-    if (!item) return
-    this.setData({
-      handlingIdx: idx,
-      isReleased: item.value,
-      showHandlingPanel: false
+  // ===== 照片 =====
+  onAddPhoto() {
+    const remain = PHOTO_MAX - this.data.photos.length
+    if (remain <= 0) {
+      wx.showToast({ title: '最多 6 张照片', icon: 'none' })
+      return
+    }
+    wx.showActionSheet({
+      itemList: ['拍摄 1 张', `从相册选择（最多 ${remain} 张）`],
+      success: res => {
+        if (res.tapIndex === 0) this.pickPhotos('camera')
+        else if (res.tapIndex === 1) this.pickPhotos('album')
+      }
     })
   },
 
-  // ===== 位置 =====
+  pickPhotos(sourceType) {
+    const remain = PHOTO_MAX - this.data.photos.length
+    if (remain <= 0) return
+    wx.chooseMedia({
+      count: sourceType === 'camera' ? 1 : remain,
+      mediaType: ['image'],
+      sourceType: [sourceType],
+      sizeType: ['compressed'],
+      success: res => {
+        const paths = (res.tempFiles || []).map(i => i.tempFilePath).filter(Boolean)
+        const next = this.data.photos.concat(paths).slice(0, PHOTO_MAX)
+        this.setData({ photos: next, photoCount: next.length })
+      },
+      fail: err => {
+        if (err && err.errMsg && err.errMsg.indexOf('cancel') > -1) return
+        wx.showToast({ title: '选择照片失败', icon: 'none' })
+      }
+    })
+  },
+
+  onPhotoRemove(e) {
+    const index = e.currentTarget.dataset.index
+    const photos = this.data.photos.slice()
+    photos.splice(index, 1)
+    this.setData({ photos, photoCount: photos.length })
+  },
+
+  onPhotoPreview(e) {
+    const current = e.currentTarget.dataset.path
+    if (!current) return
+    const photos = this.data.photos || []
+    // 编辑模式可能包含云 fileID，previewImage 需要临时链接
+    if (!photos.some(p => p.indexOf('cloud://') === 0)) {
+      wx.previewImage({ current, urls: photos })
+      return
+    }
+    wx.showLoading({ title: '加载照片', mask: true })
+    wx.cloud.getTempFileURL({ fileList: photos })
+      .then(res => {
+        wx.hideLoading()
+        const map = {}
+        ;(res.fileList || []).forEach(i => {
+          if (i.fileID && i.tempFileURL) map[i.fileID] = i.tempFileURL
+        })
+        wx.previewImage({ current: map[current] || current, urls: photos.map(p => map[p] || p) })
+      })
+      .catch(() => {
+        wx.hideLoading()
+        wx.previewImage({ current, urls: photos })
+      })
+  },
+
+  // ===== 照片失败重试（上次保存后上传失败的照片） =====
+  loadPendingPhotos() {
+    const pending = readPendingPhotos()
+    if (!pending || !pending.recordId) return
+    const failed = Array.isArray(pending.failedPaths) ? pending.failedPaths.length : 0
+    const syncCount = pending.attachPending && Array.isArray(pending.photos) ? pending.photos.length : 0
+    const count = failed || syncCount
+    if (count) {
+      this.setData({
+        pendingPhotoCount: count,
+        pendingPhotoRecordId: pending.recordId
+      })
+    }
+  },
+
+  async onRetryPendingPhotos() {
+    if (this._retryingPhotos) return
+    const pending = readPendingPhotos()
+    if (!pending || !pending.recordId) {
+      this.setData({ pendingPhotoCount: 0, pendingPhotoRecordId: '' })
+      return
+    }
+    const loggedIn = await ensureLogin()
+    if (!loggedIn) return
+
+    this._retryingPhotos = true
+    wx.showLoading({ title: '重试上传', mask: true })
+    try {
+      const recordId = pending.recordId
+      const remotePhotos = Array.isArray(pending.photos) ? pending.photos.slice() : []
+      const failedPaths = Array.isArray(pending.failedPaths) ? pending.failedPaths.slice() : []
+      let failed = []
+      let uploaded = []
+      let attachFailed = false
+
+      if (failedPaths.length) {
+        const openid = await getOpenId()
+        const results = await Promise.allSettled(
+          failedPaths.map((path, i) => this.uploadPhoto(openid, recordId, path, i))
+        )
+        results.forEach((r, i) => {
+          if (r.status === 'fulfilled' && r.value) uploaded.push(r.value)
+          else failed.push(failedPaths[i])
+        })
+      }
+
+      const allPhotos = remotePhotos.concat(uploaded).slice(0, PHOTO_MAX)
+      if (allPhotos.length) {
+        try {
+          await attachFishPhotos(recordId, allPhotos)
+        } catch (e) {
+          attachFailed = true
+        }
+      }
+
+      wx.hideLoading()
+      if (failed.length || attachFailed) {
+        writePendingPhotos({
+          recordId,
+          photos: allPhotos,
+          failedPaths: failed,
+          attachPending: attachFailed
+        })
+        this.setData({
+          pendingPhotoCount: failed.length || allPhotos.length,
+          pendingPhotoRecordId: recordId
+        })
+        wx.showToast({ title: '仍有照片未同步，可稍后再试', icon: 'none' })
+      } else {
+        clearPendingPhotos()
+        this.setData({ pendingPhotoCount: 0, pendingPhotoRecordId: '' })
+        wx.showToast({ title: '照片已同步', icon: 'success' })
+      }
+    } catch (err) {
+      wx.hideLoading()
+      wx.showToast({ title: (err && err.message) || '重试失败', icon: 'none' })
+    } finally {
+      this._retryingPhotos = false
+    }
+  },
+
+  // ===== 位置（沿用原逻辑） =====
   onLocationToggle(e) {
     const recordLocation = !!e.detail.value
     this.setData({ recordLocation })
@@ -215,21 +662,10 @@ Page({
           locationName: '当前位置',
           locationAddress: `${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)}`
         })
-        // 尝试逆地址解析出名称
-        this.reverseGeocode(location)
       },
       fail: () => {
         if (!silent) wx.showToast({ title: '需要定位权限', icon: 'none' })
       }
-    })
-  },
-
-  // 简易逆地址：调用云开发内置或腾讯地图；这里先只尝试 wx.chooseLocation 更直接
-  reverseGeocode(location) {
-    // 预留：后续可接入腾讯地图 SDK 解析地址；
-    // 当前仅保持经纬度作为地址展示。
-    this.setData({
-      locationAddress: `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`
     })
   },
 
@@ -257,16 +693,28 @@ Page({
     wx.showToast({ title: '我的收藏功能开发中', icon: 'none' })
   },
 
+  // ===== 上传单张照片 =====
+  uploadPhoto(openid, recordId, filePath, index) {
+    const cloudPath = `fish_catch/${openid || 'anonymous'}/${recordId}/${Date.now()}_${index}.jpg`
+    return wx.cloud.uploadFile({ cloudPath, filePath }).then(res => res.fileID)
+  },
+
   // ===== 提交 =====
   async submit() {
     if (this.data.submitting) return
     const loggedIn = await ensureLogin()
     if (!loggedIn) return
 
-    const { fishOptions, fishIdx, count, lengthCm, isReleased, baitName, recordLocation, location, locationName, caughtAtMs, pointId } = this.data
-    const fish = fishOptions[fishIdx]
-    if (!fish) return wx.showToast({ title: '请选择鱼种', icon: 'none' })
-    if (!count || count < 1) return wx.showToast({ title: '数量至少为 1', icon: 'none' })
+    const {
+      selectedFish, count, lengthCm, mode, releasedCount, baitName,
+      recordLocation, location, locationName, caughtAtMs, pointId, photos
+    } = this.data
+    if (!selectedFish) return wx.showToast({ title: '请选择鱼种', icon: 'none' })
+    const total = Number(count) || 0
+    if (total < 1) return wx.showToast({ title: '数量至少为 1', icon: 'none' })
+
+    let released = mode === 'rel' ? total : mode === 'keep' ? 0 : clampInt(releasedCount, 0, total)
+    const isReleased = released > 0
 
     let finalLocation = null
     let finalPointName = ''
@@ -274,31 +722,82 @@ Page({
       finalLocation = location
       finalPointName = locationName || ''
     }
-    // 显式关联钓点时，始终携带钓点名称（服务端用于兜底匹配与展示）
-    if (pointId && !finalPointName) finalPointName = locationName || ''
+    if (pointId) finalPointName = this._fromPointName || finalPointName || locationName || ''
+
+    const isEditing = !!this.data.editingId
+    const remotePhotos = (photos || []).filter(p => p.indexOf('cloud://') === 0).slice(0, PHOTO_MAX)
+    const payload = {
+      fishName: selectedFish.name,
+      count: total,
+      // 编辑时保留原重量/备注；新增时为空
+      weight: isEditing ? this._originWeight : '',
+      lengthCm: lengthCm === '' ? null : lengthCm,
+      isReleased,
+      releasedCount: released,
+      photos: isEditing ? remotePhotos : [],
+      caughtAt: caughtAtMs,
+      pointId: pointId || '',
+      pointName: finalPointName,
+      bait: baitName,
+      remark: isEditing ? (this._originRemark || '') : '',
+      location: finalLocation
+    }
 
     this.setData({ submitting: true })
     wx.showLoading({ title: '保存中', mask: true })
 
     try {
-      await saveFishCatch({
-        fishName: fish.name,
-        count,
-        weight: '',
-        lengthCm: lengthCm === '' ? null : lengthCm,
-        isReleased,
-        caughtAt: caughtAtMs,
-        pointId: pointId || '',
-        pointName: finalPointName,
-        bait: baitName,
-        remark: '',
-        location: finalLocation
-      })
+      const saved = isEditing
+        ? await saveFishCatch(payload, this.data.editingId)
+        : await saveFishCatch(payload)
+      const recordId = saved._id
+      const localPaths = (photos || []).filter(p => p.indexOf('cloud://') !== 0)
+      let failedPaths = []
+      let uploaded = []
+      let attachFailed = false
+
+      if (localPaths.length) {
+        const openid = await getOpenId()
+        const results = await Promise.allSettled(
+          localPaths.map((path, i) => this.uploadPhoto(openid, recordId, path, i))
+        )
+        results.forEach((r, i) => {
+          if (r.status === 'fulfilled' && r.value) uploaded.push(r.value)
+          else failedPaths.push(localPaths[i])
+        })
+      }
+
+      const allPhotos = remotePhotos.concat(uploaded).slice(0, PHOTO_MAX)
+      if (allPhotos.length) {
+        try {
+          await attachFishPhotos(recordId, allPhotos)
+        } catch (e) {
+          attachFailed = true
+        }
+      }
+
       wx.hideLoading()
       this._submitted = true
       clearDraft('addCatch')
-      wx.showToast({ title: '已加入本次出勤', icon: 'success' })
-      setTimeout(() => wx.navigateBack(), 800)
+      this.rememberFish(selectedFish.name)
+
+      if (failedPaths.length || attachFailed) {
+        writePendingPhotos({
+          recordId,
+          photos: allPhotos,
+          failedPaths,
+          attachPending: attachFailed
+        })
+        wx.showToast({
+          title: failedPaths.length
+            ? `已保存，${failedPaths.length} 张照片待重试`
+            : '已保存，照片待同步',
+          icon: 'none'
+        })
+      } else {
+        wx.showToast({ title: isEditing ? '已保存修改' : '已加入本次出勤', icon: 'success' })
+      }
+      setTimeout(() => wx.navigateBack(), 900)
     } catch (err) {
       wx.hideLoading()
       this.setData({ submitting: false })
