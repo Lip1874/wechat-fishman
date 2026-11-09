@@ -27,7 +27,7 @@
   border-radius: 24rpx;
   padding: 36rpx 32rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .header-icon {
   width: 88rpx;
@@ -59,7 +59,7 @@
   border-radius: 24rpx;
   padding: 8rpx 24rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .form-item {
   display: flex;
@@ -93,7 +93,7 @@
 }
 .btn-create {
   margin: 20rpx 0 28rpx;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   border-radius: 48rpx;
   font-size: 32rpx;
@@ -113,7 +113,7 @@
   border-radius: 24rpx;
   padding: 36rpx 32rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
   text-align: center;
 }
 .invite-title {
@@ -127,7 +127,7 @@
   margin: 12rpx 0 28rpx;
 }
 .btn-invite {
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   border-radius: 48rpx;
   font-size: 30rpx;

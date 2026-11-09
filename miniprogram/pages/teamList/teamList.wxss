@@ -27,7 +27,7 @@
   border-radius: 24rpx;
   padding: 36rpx 32rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .header-icon {
   width: 88rpx;
@@ -57,7 +57,7 @@
   flex-shrink: 0;
   font-size: 26rpx;
   font-weight: 600;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   padding: 12rpx 26rpx;
   border-radius: 32rpx;
@@ -113,7 +113,7 @@
 }
 .empty-btn {
   margin-top: 44rpx;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   font-size: 30rpx;
   font-weight: 600;
@@ -132,7 +132,7 @@
   border-radius: 24rpx;
   margin-bottom: 20rpx;
   padding: 26rpx 28rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .team-icon {
   width: 76rpx;
