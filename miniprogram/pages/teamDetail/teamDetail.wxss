@@ -14,7 +14,7 @@
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .header-icon {
   width: 88rpx;
@@ -45,7 +45,7 @@
 .header-btn {
   flex-shrink: 0;
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   background: rgba(22, 119, 255, 0.08);
   padding: 10rpx 22rpx;
   border-radius: 30rpx;
@@ -57,7 +57,7 @@
   border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-card);
 }
 .section-head {
   display: flex;
@@ -69,6 +69,25 @@
   font-size: 30rpx;
   font-weight: 700;
   color: #222;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.section-head-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+.section-link {
+  font-size: 24rpx;
+  color: var(--brand);
+  padding: 6rpx 16rpx;
+  background: rgba(22, 119, 255, 0.06);
+  border-radius: 26rpx;
+  margin-right: 12rpx;
 }
 .section-count {
   font-size: 24rpx;
@@ -76,14 +95,14 @@
 }
 .section-edit {
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   padding: 6rpx 18rpx;
   background: rgba(22, 119, 255, 0.08);
   border-radius: 26rpx;
 }
 .section-add {
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   padding: 6rpx 18rpx;
   background: rgba(22, 119, 255, 0.08);
   border-radius: 26rpx;
@@ -170,7 +189,7 @@
 }
 .sheet-btn {
   margin-top: 24rpx;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   font-size: 30rpx;
   font-weight: 600;
@@ -215,7 +234,7 @@
 }
 .member-tag {
   font-size: 20rpx;
-  color: #1677ff;
+  color: var(--brand);
   background: rgba(22, 119, 255, 0.08);
   padding: 4rpx 14rpx;
   border-radius: 18rpx;
@@ -225,6 +244,17 @@
 .self-tag {
   color: #1890ff;
   background: rgba(24, 144, 255, 0.1);
+}
+/* 未完善资料：昵称只有尾号时的灰色标记 */
+.tag-nick-empty {
+  color: #8a919f;
+  background: #f2f4f7;
+}
+.member-hint {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #8a919f;
 }
 .member-del {
   font-size: 22rpx;
@@ -242,7 +272,7 @@
 }
 .btn-invite {
   flex: 1;
-  background: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, #4096ff 100%);
   color: #fff;
   border-radius: 40rpx;
   font-size: 28rpx;
@@ -329,7 +359,7 @@
 }
 .fee-green { background: #52c41a; }
 .fee-orange { background: #fa8c16; }
-.fee-blue { background: #1677ff; }
+.fee-blue { background: var(--brand); }
 .fee-red { background: #e64340; }
 .tag-gray { background: #b0b4bb; }
 .point-fish {
@@ -363,6 +393,165 @@
   flex-shrink: 0;
 }
 
+/* 共享钓点：收起态固定 3 列（只渲染前 3 条，不可横滑；视觉语言复用首页 .rec-card） */
+.team-cards-row {
+  display: flex;
+  gap: 12rpx;
+}
+.team-rec-card {
+  flex-shrink: 0;
+  width: 210rpx;
+  background: #fff;
+  border-radius: 18rpx;
+  overflow: hidden;
+  border: 1rpx solid #f0f2f5;
+  box-shadow: var(--shadow-light);
+  box-sizing: border-box;
+  transition: transform 0.15s ease;
+}
+.team-rec-card-hover {
+  transform: scale(0.97);
+  opacity: 0.92;
+}
+.team-rec-cover {
+  position: relative;
+  width: 100%;
+  height: 140rpx;
+  background: #eef0f2;
+  overflow: hidden;
+}
+.team-rec-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.team-rec-cover-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #f2f3f5;
+}
+.team-rec-cover-emoji {
+  font-size: 36rpx;
+  line-height: 1;
+}
+.team-rec-cover-tip {
+  margin-top: 6rpx;
+  font-size: 18rpx;
+  color: #b0b4bb;
+}
+.team-rec-water {
+  position: absolute;
+  top: 10rpx;
+  right: 10rpx;
+  font-size: 18rpx;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+  padding: 3rpx 12rpx;
+  border-radius: 20rpx;
+}
+.team-rec-badge {
+  position: absolute;
+  left: 10rpx;
+  bottom: 10rpx;
+  font-size: 18rpx;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 2rpx 10rpx;
+  border-radius: 12rpx;
+}
+.team-rec-body {
+  padding: 14rpx 14rpx 12rpx;
+}
+.team-rec-name {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #1f2329;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-rec-name-invalid {
+  color: #8a8f99;
+}
+.team-rec-creator {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #999;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-rec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+  max-height: 40rpx;
+  overflow: hidden;
+}
+.team-rec-chip {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  line-height: 1;
+  color: #5c6470;
+  background: #f2f3f5;
+  border-radius: 8rpx;
+  padding: 6rpx 10rpx;
+}
+.team-rec-fee {
+  color: #fff;
+  background: #b0b4bb;
+}
+.team-rec-fee.fee-green { background: #52c41a; }
+.team-rec-fee.fee-orange { background: #fa8c16; }
+.team-rec-fee.fee-blue { background: var(--brand); }
+.team-rec-fee.fee-red { background: #e64340; }
+.team-rec-fee.tag-gray { background: #b0b4bb; }
+.team-rec-more {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  line-height: 1;
+  color: #b0b4bb;
+  padding: 6rpx 0;
+}
+.team-rec-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10rpx;
+  padding-top: 10rpx;
+  border-top: 1rpx solid #f2f3f5;
+}
+.team-rec-heat {
+  flex: 1;
+  min-width: 0;
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #2b2f36;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-rec-arrow {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: #c0c4cc;
+  margin-left: 6rpx;
+}
+.points-more {
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--brand);
+  padding: 14rpx 0;
+  background: rgba(22, 119, 255, 0.06);
+  border-radius: 16rpx;
+}
+
 /* 渔获汇总 */
 .catch-stats {
   display: flex;
@@ -378,7 +567,7 @@
 .catch-num {
   font-size: 40rpx;
   font-weight: 700;
-  color: #1677ff;
+  color: var(--brand);
 }
 .catch-label {
   font-size: 22rpx;
@@ -400,7 +589,7 @@
 }
 .species-chip {
   font-size: 24rpx;
-  color: #1677ff;
+  color: var(--brand);
   background: rgba(22, 119, 255, 0.08);
   border-radius: 16rpx;
   padding: 8rpx 20rpx;
@@ -462,7 +651,7 @@
   line-height: 80rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #1677ff;
+  color: var(--brand);
   background: rgba(22, 119, 255, 0.08);
   border-radius: 40rpx;
 }

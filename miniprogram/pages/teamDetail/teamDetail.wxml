@@ -44,15 +44,17 @@
       <text class="section-count">{{team.memberCount}} 人</text>
     </view>
     <view class="member-list" wx:if="{{memberList.length}}">
-      <view class="member-row" wx:for="{{memberList}}" wx:key="openid">
+      <view class="member-row" wx:for="{{memberList}}" wx:for-item="m" wx:key="openid">
         <image class="member-avatar" wx:if="{{m.avatarDisplayUrl || m.avatarUrl}}" src="{{m.avatarDisplayUrl || m.avatarUrl}}" mode="aspectFill"/>
         <view class="member-avatar member-avatar-empty" wx:else>{{m.isCreator ? '👑' : '👤'}}</view>
         <view class="member-name">{{m.name}}</view>
+        <text class="member-tag tag-nick-empty" wx:if="{{!m.hasNickName}}">未设置昵称</text>
         <text class="member-tag" wx:if="{{m.isCreator}}">创建人</text>
         <text class="member-tag self-tag" wx:if="{{m.isSelf}}">我</text>
         <view wx:if="{{team.isCreator && !m.isCreator}}" class="member-del" catchtap="removeMember" data-openid="{{m.openid}}">移除</view>
       </view>
     </view>
+    <view class="member-hint" wx:if="{{hasEmptyProfile}}">💡 成员在「我的 → 个人资料」设置头像与昵称后，这里会显示真实昵称和头像</view>
     <view class="empty-inner" wx:if="{{!memberList.length}}">暂无成员</view>
     <view class="empty-inner-sub" wx:if="{{!memberList.length}}">点击「邀请好友」分享加入，共同维护团队钓点</view>
     <view class="team-actions">
@@ -67,17 +69,65 @@
   <view class="section">
     <view class="section-head">
       <text class="section-title">🗺️ 共享钓点清单</text>
-      <view class="section-add" bindtap="goAddPoint" hover-class="btn-hover">+ 添加钓点</view>
+      <view class="section-head-actions">
+        <view
+          wx:if="{{pointsTotal > 3}}"
+          class="section-link"
+          bindtap="togglePointsExpand"
+          hover-class="btn-hover"
+        >
+          <block wx:if="{{pointsExpanded}}">收起 ⌃</block>
+          <block wx:else>查看全部 {{pointsTotal}} 个 ›</block>
+        </view>
+        <view class="section-add" bindtap="goAddPoint" hover-class="btn-hover">+ 添加钓点</view>
+      </view>
     </view>
     <view class="sync-tip">
       <text class="sync-tip-icon">✅</text>
       <text class="sync-tip-text">已自动同步：团队钓点会实时同步到首页「永不空军」分组，与私有钓点区分展示</text>
     </view>
+    <!-- 未展开：横滑卡片（一屏 3 张 + 第 4 张露边）；展开：完整竖列表 -->
     <view wx:if="{{pointsLoading}}" class="loading-text">加载中...</view>
     <block wx:elif="{{points.length === 0}}">
-      <view class="empty-inner">暂无共享钓点</view>
+      <view class="empty-inner">团队还没有共享钓点</view>
       <view class="empty-inner-sub">点击「+ 添加钓点」，或到首页将私有钓点移动到团队</view>
     </block>
+
+    <!-- 收起态：只渲染前 3 条（不出现第 4 张，也不可横滑）；展开：完整竖列表 -->
+    <view wx:elif="{{!pointsExpanded}}" class="team-cards-row">
+      <view
+        wx:for="{{displayPoints}}"
+        wx:key="_id"
+        class="team-rec-card"
+        bindtap="goPointDetail"
+        data-id="{{item._id}}"
+        hover-class="team-rec-card-hover"
+        hover-stay-time="60"
+      >
+        <view class="team-rec-cover">
+          <image wx:if="{{item.cover}}" class="team-rec-cover-img" src="{{item.cover}}" mode="aspectFill"/>
+          <view wx:else class="team-rec-cover-img team-rec-cover-empty">
+            <text class="team-rec-cover-emoji">🎣</text>
+            <text class="team-rec-cover-tip">暂无图片</text>
+          </view>
+          <text class="team-rec-water" wx:if="{{item.waterType}}">{{item.waterType}}</text>
+          <text class="team-rec-badge" wx:if="{{item.invalid}}">已作废</text>
+        </view>
+        <view class="team-rec-body">
+          <view class="team-rec-name {{item.invalid ? 'team-rec-name-invalid' : ''}}">{{item.name}}</view>
+          <view class="team-rec-creator" wx:if="{{item.creatorShort}}">录入 {{item.creatorShort}}</view>
+          <view class="team-rec-chips">
+            <text class="team-rec-chip team-rec-fee {{item.feeClass}}" wx:if="{{item.feeType}}">{{item.feeType}}</text>
+            <text class="team-rec-chip" wx:for="{{item.cardFish}}" wx:for-item="f" wx:key="*this">{{f}}</text>
+            <text class="team-rec-more" wx:if="{{item.cardFishMore}}">+{{item.cardFishMore}}</text>
+          </view>
+          <view class="team-rec-foot">
+            <text class="team-rec-heat">{{item.fishCount ? '🎣 ' + item.fishCount + ' 种鱼' : '🎣 鱼种待补充'}}</text>
+            <text class="team-rec-arrow">›</text>
+          </view>
+        </view>
+      </view>
+    </view>
     <view wx:else class="point-list">
       <view
         wx:for="{{points}}"
@@ -107,6 +157,9 @@
           <view class="point-creator" wx:if="{{item.creatorShort}}">录入人：{{item.creatorShort}}</view>
         </view>
         <view class="point-arrow">›</view>
+      </view>
+      <view wx:if="{{pointsHasMore}}" class="points-more" bindtap="loadMorePoints" hover-class="btn-hover">
+        {{pointsLoadingMore ? '加载中...' : '加载更多 ›'}}
       </view>
     </view>
   </view>

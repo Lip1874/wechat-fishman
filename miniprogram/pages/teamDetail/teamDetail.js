@@ -8,6 +8,7 @@ const FEE_CLASS_MAP = {
 
 const { call, getOpenId, ensureLogin, resolveAvatarUrl } = require('../../utils/api')
 const { requestSubscribe, isSubscribeReady } = require('../../utils/subscribe')
+const { setScope } = require('../../utils/scope')
 
 Page({
   data: {
@@ -15,7 +16,12 @@ Page({
     team: null,              // 团队基础信息（含公告/成员/钓点数）
     memberList: [],          // 成员展示列表（昵称/角色/是否我）
     points: [],              // 共享钓点清单
+    displayPoints: [],       // 收起态只展示前 3 条（不渲染第 4 条及以后）
+    pointsTotal: 0,          // 团队钓点真实总数（team.pointCount，避免 100 条上限导致计数偏小）
     pointsLoading: true,
+    pointsExpanded: false,   // 钓点区形态：false=横滑卡片，true=完整竖列表
+    pointsHasMore: false,    // 一次拉取到达 100 条上限时，展开态可继续加载
+    pointsLoadingMore: false,
     catchSummary: null,      // 团队渔获汇总
     catchLoading: true,
     announcementEditing: false,
@@ -70,12 +76,17 @@ Page({
       openid: m.openid,
       name: m.nickName || '钓友' + m.openid.slice(-6),
       short: m.openid.slice(-6),
+      // 昵称未完善时前端只能展示尾号，明确标记出来并引导去设置资料
+      hasNickName: !!(m.nickName && String(m.nickName).trim()),
       avatarUrl: m.avatarUrl || '',
       avatarDisplayUrl: '', // cloud:// fileID 异步转换后的临时 HTTPS URL
       isCreator: m.openid === team.creatorOpenid,
       isSelf: myOpenid === m.openid
     }))
-    this.setData({ team, memberList, loading: false, loadError: '' })
+    const hasEmptyProfile = memberList.some(m => !m.hasNickName)
+    // 钓点总数以服务端 count 为准：列表一次最多拉 100 条，展示计数不能被上限截断
+    const pointsTotal = Number(team.pointCount) || this.data.points.length
+    this.setData({ team, memberList, hasEmptyProfile, pointsTotal, loading: false, loadError: '' })
     this.resolveMemberAvatars(memberList)
   },
 
@@ -90,24 +101,74 @@ Page({
       .catch(() => {})
   },
 
-  // 共享钓点清单（服务端校验成员权限；一次取前 100 条含作废）
+  // 共享钓点清单（服务端校验成员权限；首屏 all=true 一次取前 100 条含作废）
   loadPoints() {
     call('dianpointService', { action: 'list', mode: 'team', teamId: this.teamId, all: true, status: '全部' })
       .then(res => {
-        const points = (res.list || []).map(p => ({
-          ...p,
-          invalid: p.status === '作废',
-          cover: (p.images && p.images.length) ? p.images[0] : '',
-          feeClass: FEE_CLASS_MAP[p.feeType] || 'tag-gray',
-          fishPreview: (p.fish || []).slice(0, 3),
-          fishMore: (p.fish && p.fish.length > 3) ? p.fish.length - 3 : 0,
-          creatorShort: p.creatorName || (p.createOpenid ? p.createOpenid.slice(-6) : '')
-        }))
-        this.setData({ points, pointsLoading: false })
+        const raw = res.list || []
+        this.applyPoints(raw, true)
+        this.setData({ pointsLoading: false })
       })
       .catch(err => {
         this.setData({ pointsLoading: false })
         wx.showToast({ title: err.message || '加载钓点失败', icon: 'none' })
+      })
+  },
+
+  // 列表项补展示字段（横滑卡片与竖列表共用同一份数据）
+  normalizePoint(p) {
+    const fishes = Array.isArray(p.fish) ? p.fish : []
+    return {
+      ...p,
+      invalid: p.status === '作废',
+      cover: (p.images && p.images.length) ? p.images[0] : '',
+      feeClass: FEE_CLASS_MAP[p.feeType] || 'tag-gray',
+      fishPreview: fishes.slice(0, 3),
+      fishMore: fishes.length > 3 ? fishes.length - 3 : 0,
+      cardFish: fishes.slice(0, 2),
+      cardFishMore: fishes.length > 2 ? fishes.length - 2 : 0,
+      fishCount: fishes.length,
+      creatorShort: p.creatorName || (p.createOpenid ? p.createOpenid.slice(-6) : '')
+    }
+  },
+
+  applyPoints(rawList, reset) {
+    const mapped = (rawList || []).map(p => this.normalizePoint(p))
+    const points = reset ? mapped : this.data.points.concat(mapped)
+    const teamCount = (this.data.team && Number(this.data.team.pointCount)) || 0
+    // 单次 all 拉取上限 100：达到上限说明可能还有更多，展开态给出「加载更多」
+    this.setData({
+      points,
+      displayPoints: points.slice(0, 3),
+      pointsTotal: Math.max(teamCount, points.length),
+      pointsHasMore: rawList.length >= 100
+    })
+  },
+
+  togglePointsExpand() {
+    this.setData({ pointsExpanded: !this.data.pointsExpanded })
+  },
+
+  // 展开态继续分页加载（按 createTime 倒序，与首屏 all 的顺序一致）
+  loadMorePoints() {
+    if (this.data.pointsLoadingMore || !this.data.pointsHasMore) return
+    const nextPage = Math.floor(this.data.points.length / 100) + 1
+    this.setData({ pointsLoadingMore: true })
+    call('dianpointService', {
+      action: 'list',
+      mode: 'team',
+      teamId: this.teamId,
+      status: '全部',
+      page: nextPage,
+      pageSize: 100
+    })
+      .then(res => {
+        this.applyPoints(res.list || [], false)
+        this.setData({ pointsLoadingMore: false })
+      })
+      .catch(err => {
+        this.setData({ pointsLoadingMore: false })
+        wx.showToast({ title: err.message || '加载失败', icon: 'none' })
       })
   },
 
@@ -260,8 +321,9 @@ Page({
       wx.showToast({ title: '已订阅新钓点通知', icon: 'success' })
     }
   },
-  // 回首页永不空军分组：团队钓点已自动聚合同步，直达该分组强化同步认知
+  // 回首页「永不空军」范围：写全局 scope 后正常返回，不再用 URL 参数静默改写
   goHomeTeam() {
-    wx.reLaunch({ url: '/pages/index/index?neverEmpty=1' })
+    setScope({ type: 'teams', teamId: '' })
+    wx.switchTab({ url: '/pages/index/index' })
   }
 })

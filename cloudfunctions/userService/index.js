@@ -63,8 +63,13 @@ function clampInt(raw, min, max, fallback) {
 
 // 获取/创建用户资料
 async function getOrCreateProfile(openid) {
-  const res = await db.collection('user_profile').where({ _openid: openid }).limit(1).get()
-  if (res.data && res.data.length) return res.data[0]
+  // 历史数据里同一 openid 可能存在多条记录（并发首次进入各自创建的空壳），
+  // 直接取第一条可能拿到空壳导致昵称头像「已设置却显示空白」，这里优先选有昵称/头像的那条
+  const res = await db.collection('user_profile').where({ _openid: openid }).limit(20).get()
+  if (res.data && res.data.length) {
+    const filled = res.data.find(p => (p.nickName && String(p.nickName).trim()) || (p.avatarUrl && String(p.avatarUrl).trim()))
+    return filled || res.data[0]
+  }
 
   const defaultProfile = {
     _openid: openid,

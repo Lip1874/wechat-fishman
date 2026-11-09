@@ -109,9 +109,12 @@ async function getTeamDetail(openid, event) {
     const profileMap = {}
     ures.data.forEach(u => {
       if (!u._openid) return
+      // 同一 openid 可能存在多条资料记录（历史并发创建的空壳），
+      // 合并时「非空优先」，避免后遍历到的空壳覆盖掉真实昵称头像
+      const prev = profileMap[u._openid] || { nickName: '', avatarUrl: '' }
       profileMap[u._openid] = {
-        nickName: u.nickName ? String(u.nickName).slice(0, 50) : '',
-        avatarUrl: u.avatarUrl ? String(u.avatarUrl).slice(0, 500) : ''
+        nickName: prev.nickName || (u.nickName ? String(u.nickName).slice(0, 50) : ''),
+        avatarUrl: prev.avatarUrl || (u.avatarUrl ? String(u.avatarUrl).slice(0, 500) : '')
       }
     })
     memberOpenids.forEach(oid => memberProfiles.push({
@@ -122,6 +125,25 @@ async function getTeamDetail(openid, event) {
   } catch (err) {
     console.error('load member profiles error', err)
     memberOpenids.forEach(oid => memberProfiles.push({ openid: oid, nickName: '', avatarUrl: '' }))
+  }
+  // 头像若是云存储 fileID：由云函数换取临时 HTTPS 链接。
+  // 成员可能没有他人上传文件的读权限，客户端直接渲染 cloud:// 会加载失败（显示占位头像）
+  const cloudAvatars = Array.from(new Set(
+    memberProfiles.map(m => m.avatarUrl).filter(u => u && u.indexOf('cloud://') === 0)
+  ))
+  if (cloudAvatars.length) {
+    try {
+      const ares = await cloud.getTempFileURL({ fileList: cloudAvatars })
+      const urlMap = {}
+      ;(ares.fileList || []).forEach(item => {
+        if (item && item.tempFileURL) urlMap[item.fileID] = item.tempFileURL
+      })
+      memberProfiles.forEach(m => {
+        if (urlMap[m.avatarUrl]) m.avatarUrl = urlMap[m.avatarUrl]
+      })
+    } catch (err) {
+      console.error('resolve member avatar error', err)
+    }
   }
   // 团队钓点数（含作废，统计失败不影响详情展示）
   let pointCount = 0
