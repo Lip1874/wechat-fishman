@@ -19,6 +19,7 @@ Page({
     mode:'private',     // private=私有 / team=团队
     teamId:"",
     canEdit:true,       // 是否有编辑/删除权限（云函数校验返回）
+    submitting:false,   // 提交中（防止连点造成重复写入/重复上传图片）
     teamName:"",        // 团队名称（团队模式下展示）
     creatorShort:"",    // 录入人（编辑回填时展示）
     waterTypeArr:[],
@@ -352,6 +353,7 @@ Page({
   },
   //提交表单（新增/编辑全部走云函数，云函数校验私有本人/团队成员）
   async submit(){
+    if(this.data.submitting) return; // 已有提交在进行，忽略重复点击
     const f = this.data.form;
     if(!f.name) return wx.showToast({title:"填写钓点名称",icon:"none"});
     if(!f.feeType) return wx.showToast({title:"选择收费类型",icon:"none"});
@@ -364,6 +366,7 @@ Page({
       }
     }
 
+    this.setData({submitting:true});
     wx.showLoading({title:"提交中"});
     try{
       const imgIds = await this.uploadImages();
@@ -388,9 +391,11 @@ Page({
       });
       wx.hideLoading();
       wx.showToast({title:this.data.isEdit?"保存成功":"新增成功"});
+      // 成功后保持锁直到返回上一页，避免重复写入
       setTimeout(()=>wx.navigateBack(),1200);
     }catch(err){
       wx.hideLoading();
+      this.setData({submitting:false}); // 失败解锁，允许修正后重试
       wx.showToast({title:err.message || "提交失败",icon:"none"});
       console.error(err);
     }

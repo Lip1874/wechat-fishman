@@ -11,7 +11,7 @@
         <view class="header-icon">🎣</view>
         <view class="header-title">{{batchMode ? '已选 ' + selectedIds.length + ' 项' : '钓点列表'}}</view>
       </view>
-      <view class="header-sub">{{batchMode ? '再次点击列表项可取消选择' : currentTitle + ' · 共 ' + filteredList.length + ' 个钓点'}}</view>
+      <view class="header-sub">{{batchMode ? '再次点击列表项可取消选择' : (loading ? currentTitle + ' · 加载中' : (loadError ? currentTitle + ' · 加载失败' : currentTitle + ' · 共 ' + filteredList.length + ' 个钓点'))}}</view>
     </view>
     <view class="header-btns">
       <view wx:if="{{!batchMode}}" class="map-btn" bindtap="goMapPage" hover-class="map-btn-hover">🗺️ 附近钓点</view>
@@ -70,12 +70,28 @@
   <!-- 钓点列表 -->
   <scroll-view scroll-y class="list-scroll" enhanced show-scrollbar="{{false}}">
     <view class="list-inner">
-      <view wx:if="{{filteredList.length === 0}}" class="empty">
-        <view class="empty-icon">🎣</view>
-        <view class="empty-text">没有符合条件的钓点</view>
-        <view class="empty-sub">换个筛选条件，或分享你的第一个钓点</view>
+      <!-- 加载中：不展示空态，避免首屏/切团队/刷新时闪现「没有符合条件的钓点」 -->
+      <view wx:if="{{loading}}" class="state-box">
+        <view class="state-icon">⏳</view>
+        <view class="state-text">正在加载钓点...</view>
       </view>
 
+      <!-- 加载失败：给重试入口 -->
+      <view wx:elif="{{loadError}}" class="state-box">
+        <view class="state-icon">⚠️</view>
+        <view class="state-text">加载失败</view>
+        <view class="state-sub">{{loadError}}</view>
+        <view class="state-btn" bindtap="loadPoints" hover-class="state-btn-hover">重新加载</view>
+      </view>
+
+      <!-- 空态：区分「筛选无结果」和「真的没有数据」 -->
+      <view wx:elif="{{filteredList.length === 0}}" class="empty">
+        <view class="empty-icon">🎣</view>
+        <view class="empty-text">{{filterActive ? '没有符合条件的钓点' : '还没有钓点'}}</view>
+        <view class="empty-sub">{{filterActive ? '换个筛选条件试试' : '点击右下角 + 添加你的第一个钓点'}}</view>
+      </view>
+
+      <block wx:else>
       <view wx:for="{{filteredList}}" wx:key="_id" class="swipe-wrap">
         <!-- 左滑后露出的删除按钮（批量模式下隐藏） -->
         <view wx:if="{{!batchMode}}" class="swipe-del" catchtap="onDeleteTap" data-index="{{index}}">删除</view>
@@ -98,7 +114,7 @@
           <view class="item-info">
             <view class="item-head">
               <view class="title">{{item.name}}</view>
-              <view class="dist" wx:if="{{item.distance}}">{{item.distance}}</view>
+              <view class="dist {{item.distanceUnknown?'dist-unknown':''}}" wx:if="{{item.distance}}">{{item.distance}}</view>
             </view>
             <view class="tags">
               <view class="tag {{item.feeClass}}">{{item.feeType}}</view>
@@ -113,6 +129,7 @@
           <view class="arrow">›</view>
         </view>
       </view>
+      </block>
     </view>
   </scroll-view>
 

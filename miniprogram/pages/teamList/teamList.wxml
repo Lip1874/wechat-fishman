@@ -9,8 +9,22 @@
     <view class="header-btn" bindtap="goCreate" hover-class="btn-hover">+ 创建</view>
   </view>
 
+  <!-- 加载中 -->
+  <view wx:if="{{loading}}" class="state-box">
+    <view class="state-icon">⏳</view>
+    <view class="state-text">正在加载团队...</view>
+  </view>
+
+  <!-- 加载失败 -->
+  <view wx:elif="{{loadError}}" class="state-box">
+    <view class="state-icon">⚠️</view>
+    <view class="state-text">加载失败</view>
+    <view class="state-sub">{{loadError}}</view>
+    <view class="state-btn" bindtap="loadTeams" hover-class="btn-hover">重新加载</view>
+  </view>
+
   <!-- 空状态 -->
-  <view wx:if="{{teams.length === 0}}" class="empty">
+  <view wx:elif="{{teams.length === 0}}" class="empty">
     <view class="empty-icon">👥</view>
     <view class="empty-text">还没有团队</view>
     <view class="empty-sub">创建团队后转发邀请卡片，好友点击即可加入</view>
@@ -18,6 +32,7 @@
   </view>
 
   <!-- 团队列表 -->
+  <block wx:else>
   <view wx:for="{{teams}}" wx:key="_id" class="team-card">
     <view class="team-head" bindtap="toggleDetail" data-id="{{item._id}}" hover-class="btn-hover">
       <view class="team-icon">🎣</view>
@@ -46,4 +61,5 @@
       </view>
     </view>
   </view>
+  </block>
 </view>

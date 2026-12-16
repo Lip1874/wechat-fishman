@@ -88,6 +88,9 @@
 .btn-create::after {
   border: none;
 }
+.btn-create[disabled] {
+  opacity: 0.6;
+}
 
 /* 创建成功邀请卡片 */
 .invite-card {

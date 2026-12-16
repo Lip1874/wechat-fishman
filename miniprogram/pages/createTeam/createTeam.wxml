@@ -24,7 +24,7 @@
         placeholder-class="placeholder"
       />
     </view>
-    <button class="btn-create" bindtap="create" hover-class="btn-hover">创建团队</button>
+    <button class="btn-create" bindtap="create" hover-class="btn-hover" disabled="{{creating || created}}">{{created ? '已创建' : (creating ? '创建中...' : '创建团队')}}</button>
   </view>
 
   <!-- 创建成功：邀请好友 -->

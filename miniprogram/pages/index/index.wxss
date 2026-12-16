@@ -447,6 +447,12 @@ page{
   margin-left: 8rpx;
 }
 
+/* 距离未知（未获得定位时） */
+.dist-unknown{
+  color: #999;
+  background: #f2f3f5;
+}
+
 /* 空状态 */
 .empty{
   padding: 100rpx 0;
@@ -467,6 +473,43 @@ page{
   font-size: 24rpx;
   color: #b0b4bb;
   margin-top: 8rpx;
+}
+
+/* 加载中 / 加载失败 */
+.state-box{
+  padding: 100rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.state-icon{
+  font-size: 72rpx;
+  margin-bottom: 18rpx;
+}
+.state-text{
+  font-size: 30rpx;
+  color: #666;
+  font-weight: 600;
+}
+.state-sub{
+  font-size: 24rpx;
+  color: #b0b4bb;
+  margin-top: 8rpx;
+  text-align: center;
+  padding: 0 40rpx;
+}
+.state-btn{
+  margin-top: 36rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #0aa55e, #008844);
+  padding: 16rpx 48rpx;
+  border-radius: 40rpx;
+  box-shadow: 0 8rpx 20rpx rgba(0, 136, 68, 0.28);
+}
+.state-btn-hover{
+  opacity: 0.85;
 }
 
 /* 批量操作栏 */

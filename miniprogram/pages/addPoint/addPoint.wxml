@@ -149,7 +149,7 @@
 
   <!-- 提交 -->
   <view class="submit-bar">
-    <button class="btn-submit" hover-class="btn-hover" bindtap="submit">{{isEdit?'保存修改':'提交钓点'}}</button>
+    <button class="btn-submit" hover-class="btn-hover" bindtap="submit" disabled="{{submitting}}">{{submitting ? '提交中...' : (isEdit?'保存修改':'提交钓点')}}</button>
   </view>
 
   <!-- 自定义地图选点弹层：搜索 + 点击地图/十字选点 -->

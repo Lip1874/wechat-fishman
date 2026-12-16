@@ -19,6 +19,9 @@
       "desc": "用于定位，查找附近钓点"
     }
   },
+  "requiredPrivateInfos": [
+    "getLocation"
+  ],
   "requiredBackgroundModes": [
     "location"
   ],

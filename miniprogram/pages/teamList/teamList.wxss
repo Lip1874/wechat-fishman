@@ -82,6 +82,39 @@
   box-shadow: 0 8rpx 20rpx rgba(0, 136, 68, 0.3);
 }
 
+/* 加载中 / 加载失败 */
+.state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 100rpx 0;
+}
+.state-icon {
+  font-size: 72rpx;
+  margin-bottom: 18rpx;
+}
+.state-text {
+  font-size: 30rpx;
+  color: #666;
+  font-weight: 600;
+}
+.state-sub {
+  font-size: 24rpx;
+  color: #b0b4bb;
+  margin-top: 8rpx;
+  text-align: center;
+  padding: 0 40rpx;
+}
+.state-btn {
+  margin-top: 36rpx;
+  background: linear-gradient(135deg, #0aa55e, #008844);
+  color: #fff;
+  font-size: 28rpx;
+  padding: 18rpx 48rpx;
+  border-radius: 44rpx;
+  box-shadow: 0 8rpx 20rpx rgba(0, 136, 68, 0.3);
+}
+
 /* 团队卡片 */
 .team-card {
   background: #fff;

@@ -3,6 +3,8 @@ const { call, getOpenId } = require('../../utils/api')
 Page({
   data: {
     teams: [],          // 我的团队
+    loading: true,      // 是否加载中
+    loadError: '',      // 加载失败原因（空=无错误）
     expandedId: '',     // 展开中的团队ID
     detail: null        // 展开团队的详情（含成员列表）
   },
@@ -14,12 +16,24 @@ Page({
 
   // 加载我的团队（我创建的+我加入的）
   async loadTeams() {
+    this.setData({ loading: true, loadError: '' })
     try {
       const res = await call('teamService', { action: 'getMyTeams' })
-      this.setData({ teams: res.teams || [] })
+      this.setData({ teams: res.teams || [], loading: false })
     } catch (err) {
-      wx.showToast({ title: err.message || '加载失败', icon: 'none' })
+      console.error('加载团队失败', err)
+      this.setData({ loading: false, loadError: err.message || '加载失败，请稍后重试' })
     }
+  },
+
+  // 移除已失效的团队（不存在/已解散/已不在团队）
+  removeTeam(teamId) {
+    const isExpanded = this.data.expandedId === teamId
+    this.setData({
+      teams: this.data.teams.filter(t => t._id !== teamId),
+      expandedId: isExpanded ? '' : this.data.expandedId,
+      detail: isExpanded ? null : this.data.detail
+    })
   },
 
   goCreate() {
@@ -47,6 +61,12 @@ Page({
       wx.hideLoading()
     } catch (err) {
       wx.hideLoading()
+      if (err.code === 2 || err.code === 3) {
+        // 团队不存在/已解散 或 已被移出 -> 从列表移除该团队，不停留在错误态
+        this.removeTeam(id)
+        wx.showToast({ title: err.code === 2 ? '团队不存在或已解散' : '你已不在该团队', icon: 'none' })
+        return
+      }
       wx.showToast({ title: err.message || '加载失败', icon: 'none' })
     }
   },
@@ -88,6 +108,11 @@ Page({
           })
           .catch(err => {
             wx.hideLoading()
+            if (err.code === 2) {
+              this.removeTeam(this.data.expandedId)
+              wx.showToast({ title: '团队不存在或已解散', icon: 'none' })
+              return
+            }
             wx.showToast({ title: err.message || '移除失败', icon: 'none' })
           })
       }
@@ -112,6 +137,11 @@ Page({
           })
           .catch(err => {
             wx.hideLoading()
+            if (err.code === 2) {
+              this.removeTeam(this.data.expandedId)
+              wx.showToast({ title: '团队不存在或已解散', icon: 'none' })
+              return
+            }
             wx.showToast({ title: err.message || '退出失败', icon: 'none' })
           })
       }
@@ -137,6 +167,11 @@ Page({
           })
           .catch(err => {
             wx.hideLoading()
+            if (err.code === 2) {
+              this.removeTeam(this.data.expandedId)
+              wx.showToast({ title: '团队不存在或已解散', icon: 'none' })
+              return
+            }
             wx.showToast({ title: err.message || '解散失败', icon: 'none' })
           })
       }

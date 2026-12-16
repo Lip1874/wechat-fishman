@@ -495,6 +495,9 @@
 .btn-submit::after {
   border: none;
 }
+.btn-submit[disabled] {
+  opacity: 0.6;
+}
 .btn-hover {
   opacity: 0.85;
 }

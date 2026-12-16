@@ -12,12 +12,23 @@ const DEFAULT_FISH = ['鲫鱼','鲤鱼','草鱼','青鱼','鲢鳙','黑鱼','翘
 
 const { call } = require('../../utils/api')
 
+// createTime 可能是 Date 或时间戳，统一转成数值用于排序
+function timeValue(v) {
+  if (!v) return 0
+  const t = v instanceof Date ? v.getTime() : new Date(v).getTime()
+  return isNaN(t) ? 0 : t
+}
+
 Page({
   data: {
-    userLat: 39.9042,
-    userLng: 116.4074,
+    hasLocation: false, // 是否已拿到真实定位（未拿到时不算距离、不按距离排序）
+    userLat: null,
+    userLng: null,
     pointList: [],      // 全量钓点（含距离/排序）
     filteredList: [],   // 筛选后展示列表
+    loading: true,      // 列表加载中
+    loadError: '',      // 列表加载失败原因（空=无错误）
+    filterActive: false,// 是否有生效的筛选条件（用于区分「筛选无结果」和「真的没数据」）
     swipeIdx: -1,       // 左滑展开的列表项索引（-1=无）
     swipeX: 0,          // 左滑跟手位移（rpx）
     touchIdx: -1,       // 正在触摸滑动的列表项索引
@@ -111,9 +122,14 @@ Page({
         this.loadMyTeams()
         this.loadPoints()
       })
-      .catch(() => {
+      .catch(err => {
         wx.hideLoading()
-        wx.showModal({ title: '提示', content: '无权限访问该团队', showCancel: false, success: () => {} })
+        wx.showModal({
+          title: '提示',
+          content: err.code === 2 ? '团队不存在或已解散' : '无权限访问该团队',
+          showCancel: false,
+          success: () => {}
+        })
       })
   },
 
@@ -159,28 +175,52 @@ Page({
     })
   },
 
-  // 获取当前定位
+  // 获取当前定位（未拿到定位时不使用任何默认坐标计算距离）
   getUserLocation() {
     wx.getLocation({
       type: 'gcj02',
       success: (res) => {
         this.setData({
+          hasLocation: true,
           userLat: res.latitude,
           userLng: res.longitude
         })
         this.refreshDistances()
       },
       fail: () => {
-        wx.showToast({ title: '定位失败', icon: 'none' })
+        this.setData({
+          hasLocation: false,
+          userLat: null,
+          userLng: null
+        })
+        this.refreshDistances()
+        if (!this.locationTipShown) {
+          this.locationTipShown = true
+          wx.showToast({ title: '未获取定位，距离暂不可用', icon: 'none' })
+        }
       }
     })
+  },
+
+  // 复位左滑展开态（筛选/刷新/切模式后调用，避免删除按钮残留在不相关的行上）
+  resetSwipe() {
+    this.touchItem = null
+    this.horiz = null
+    if (this.data.swipeIdx !== -1 || this.data.swipeX !== 0 || this.data.touchIdx !== -1) {
+      this.setData({ swipeIdx: -1, swipeX: 0, touchIdx: -1 })
+    }
   },
 
   // 按当前模式/团队加载钓点（全部走云函数校验权限）
   loadPoints() {
     const { mode, teamId } = this.data
+    const seq = (this.loadSeq || 0) + 1
+    this.loadSeq = seq
+    this.resetSwipe()
+    this.setData({ loading: true, loadError: '' })
     call('dianpointService', { action: 'list', mode, teamId })
       .then(res => {
+        if (seq !== this.loadSeq) return // 已被更新的请求取代，丢弃旧结果
         const pointList = (res.list || []).map(item => {
           const fish = item.fish || []
           return {
@@ -191,29 +231,49 @@ Page({
             feeClass: FEE_CLASS_MAP[item.feeType] || 'tag-gray',
             creatorShort: item.createOpenid ? item.createOpenid.slice(-6) : '',
             distance: '',
+            distanceUnknown: false,
             distanceNum: Infinity
           }
         })
-        this.setData({ pointList })
+        this.setData({ pointList, loading: false, loadError: '' })
         this.refreshDistances()
       })
       .catch(err => {
+        if (seq !== this.loadSeq) return
         console.error('读取钓点失败', err)
-        if (err.code === 3) {
-          // 无权限（如被移出团队）-> 提示并回到私有模式
-          wx.showModal({
-            title: '提示',
-            content: '无权限访问该团队',
-            showCancel: false,
-            success: () => {
-              this.setData({ mode: 'private', teamId: '', currentTitle: '我的私有钓点' })
-              this.loadPoints()
-            }
-          })
-        } else {
-          wx.showToast({ title: err.message || '加载失败', icon: 'none' })
+        if (err.code === 2 || err.code === 3) {
+          // 团队不存在/已解散 或 已被移出团队 -> 回退到可用的私有模式
+          this.fallbackToPrivate(err.code)
+          return
         }
+        this.setData({
+          pointList: [],
+          filteredList: [],
+          loading: false,
+          loadError: err.message || '加载失败，请稍后重试'
+        })
       })
+  },
+
+  // 团队失效（code 2/3）时回退：移除失效团队、切回私有并刷新
+  fallbackToPrivate(code) {
+    const teamId = this.data.teamId
+    wx.showToast({
+      title: code === 2 ? '团队不存在或已解散，已切回私有' : '你已不在该团队，已切回私有',
+      icon: 'none'
+    })
+    this.setData({
+      mode: 'private',
+      teamId: '',
+      currentTitle: '我的私有钓点',
+      myTeams: this.data.myTeams.filter(t => t._id !== teamId),
+      pointList: [],
+      filteredList: [],
+      batchMode: false,
+      selectedIds: [],
+      selectedMap: {}
+    })
+    this.loadPoints()
   },
 
   // 计算两点距离（km）
@@ -227,22 +287,35 @@ Page({
   },
 
   // 计算距离并按距离升序排序，然后应用筛选
+  // 未获得定位：不做距离计算、不按距离排序（按创建时间倒序），距离显示「距离未知」
   refreshDistances() {
-    const { userLat, userLng, pointList } = this.data
-    if (!userLat || !pointList.length) {
+    const { userLat, userLng, hasLocation, pointList } = this.data
+    if (!pointList.length) {
       this.applyFilter()
       return
     }
-    const list = pointList.map(item => {
-      let distance = ''
-      let distanceNum = Infinity
-      if (item.latitude) {
+    let list
+    if (!hasLocation) {
+      list = pointList.map(item => ({
+        ...item,
+        distance: '距离未知',
+        distanceUnknown: true,
+        distanceNum: Infinity
+      })).sort((a, b) => timeValue(b.createTime) - timeValue(a.createTime))
+    } else {
+      list = pointList.map(item => {
+        if (!item.latitude || !item.longitude) {
+          return { ...item, distance: '距离未知', distanceUnknown: true, distanceNum: Infinity }
+        }
         const d = this.calcDistance(userLat, userLng, item.latitude, item.longitude)
-        distanceNum = d
-        distance = d < 1 ? (d * 1000).toFixed(0) + 'm' : d.toFixed(1) + 'km'
-      }
-      return { ...item, distance, distanceNum }
-    }).sort((a, b) => a.distanceNum - b.distanceNum)
+        return {
+          ...item,
+          distance: d < 1 ? (d * 1000).toFixed(0) + 'm' : d.toFixed(1) + 'km',
+          distanceUnknown: false,
+          distanceNum: d
+        }
+      }).sort((a, b) => a.distanceNum - b.distanceNum)
+    }
     this.setData({ pointList: list })
     this.applyFilter()
   },
@@ -264,11 +337,13 @@ Page({
     const ids = selectedIds.filter(id => list.some(i => i._id === id))
     const selectedMap = {}
     ids.forEach(id => { selectedMap[id] = true })
-    this.setData({ filteredList: list, selectedIds: ids, selectedMap })
+    const filterActive = (feeFilter && feeFilter !== '全部') || !!waterTypeFilter || !!fishFilter
+    this.setData({ filteredList: list, selectedIds: ids, selectedMap, filterActive })
   },
 
   // 收费类型筛选
   onFeeFilter(e) {
+    this.resetSwipe()
     this.setData({ feeFilter: e.currentTarget.dataset.val })
     this.applyFilter()
   },
@@ -276,6 +351,7 @@ Page({
   onWaterTypeFilter(e) {
     const idx = e.detail.value
     const val = this.data.waterTypeFilterArr[idx]
+    this.resetSwipe()
     this.setData({
       waterTypeFilterIdx: idx,
       waterTypeFilter: val === '全部' ? '' : val
@@ -286,6 +362,7 @@ Page({
   onFishFilter(e) {
     const idx = e.detail.value
     const val = this.data.fishFilterArr[idx]
+    this.resetSwipe()
     this.setData({
       fishFilterIdx: idx,
       fishFilter: val === '全部' ? '' : val
@@ -390,6 +467,10 @@ Page({
   onSwipeStart(e) {
     if (this.data.batchMode) return // 批量模式下禁用左滑
     const idx = e.currentTarget.dataset.index
+    // 同一时刻只允许一行展开：开始滑另一行时先收起已展开行
+    if (this.data.swipeIdx !== -1 && this.data.swipeIdx !== idx) {
+      this.setData({ swipeIdx: -1, swipeX: 0 })
+    }
     const t = e.touches[0]
     this.touchStartX = t.clientX
     this.touchStartY = t.clientY
